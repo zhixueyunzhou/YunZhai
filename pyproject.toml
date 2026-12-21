@@ -12,6 +12,9 @@ dependencies = [
     "fastapi>=0.168.3",
     "huggingface-hub>=2.8.0",
     "modelscope>=1.40.3",
+    "pymongo>=4.20.3",
+    "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.37",
     "uvicorn>=0.58.0",
 ]
 
