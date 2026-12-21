@@ -1,35 +1,85 @@
-@import './base.css';
+@import "tailwindcss";
 
-#app {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
-  font-weight: normal;
+@theme {
+  --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", ui-sans-serif, sans-serif;
+  --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", ui-serif, serif;
+
+  --color-paper: #f6f5ef;
+  --color-paper-deep: #ecebe3;
+  --color-ink: #17231d;
+  --color-ink-soft: #536158;
+  --color-jade: #1f6f5c;
+  --color-jade-dark: #155244;
+  --color-jade-light: #dceae3;
+  --color-seal: #c8563e;
+
+  --shadow-card: 0 30px 80px -38px rgb(23 35 29 / 0.32);
+  --shadow-soft: 0 18px 50px -30px rgb(23 35 29 / 0.28);
+
+  --animate-float-slow: float-slow 6s ease-in-out infinite;
+  --animate-pulse-soft: pulse-soft 2.2s ease-in-out infinite;
 }
 
-a,
-.green {
-  text-decoration: none;
-  color: hsla(160, 100%, 37%, 1);
-  transition: 0.4s;
-  padding: 3px;
-}
+@keyframes float-slow {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
 
-@media (hover: hover) {
-  a:hover {
-    background-color: hsla(160, 100%, 37%, 0.2);
+  50% {
+    transform: translateY(-9px);
   }
 }
 
-@media (min-width: 1024px) {
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.55;
+    transform: scale(0.82);
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    display: flex;
-    place-items: center;
+    @apply bg-paper font-sans text-ink antialiased;
   }
 
-  #app {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    padding: 0 2rem;
+  ::selection {
+    background: rgb(31 111 92 / 0.18);
+    color: #17231d;
+  }
+
+  button,
+  a,
+  input {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer utilities {
+  .atelier-grid {
+    background-image:
+      linear-gradient(to right, rgb(23 35 29 / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(23 35 29 / 0.05) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: linear-gradient(to bottom, black 12%, transparent 92%);
+  }
+
+  .paper-dots {
+    background-image: radial-gradient(rgb(23 35 29 / 0.11) 0.8px, transparent 0.8px);
+    background-size: 15px 15px;
+  }
+
+  .vertical-rl {
+    writing-mode: vertical-rl;
   }
 }

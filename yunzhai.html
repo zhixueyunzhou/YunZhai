@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>云斋 YunZhai — 一方云斋，尽藏万象模型</title>
+    <link rel="stylesheet" href="/_nuxt/assets/css/main.css" crossorigin>
+    <link rel="modulepreload" as="script" crossorigin
+        href="/_nuxt/home/zhixueyunzhou/zhixueyunzhou/YunZhai/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-syntax-jsx@7.29.17_@babel+core@7.29.21_supports-color@10.2.2___af6f89eda6bafb9b0b73d16e96722a27/node_modules/nuxt/dist/app/entry.async.js">
+    <script type="module" src="/_nuxt/@vite/client" crossorigin></script>
+    <script type="module"
+        src="/_nuxt/home/zhixueyunzhou/zhixueyunzhou/YunZhai/node_modules/.pnpm/nuxt@4.7.1_@babel+plugin-syntax-jsx@7.29.17_@babel+core@7.29.21_supports-color@10.2.2___af6f89eda6bafb9b0b73d16e96722a27/node_modules/nuxt/dist/app/entry.async.js"
+        crossorigin></script>
+    <meta name="description" content="云斋 YunZhai 是面向私有化存储的开源模型与数据集藏馆，基于 S3 对象存储，通过 CLI 与 API 完成上传拉取。">
+    <meta name="theme-color" content="#f6f5ef">
+    <script>window.__NUXT_DEV_ERROR__ = { "requestId": "96918662-d325-4945-9dfd-64adcd6ea37a" }; addEventListener('my-bad:error:clear', () => __NUXT_DEV_ERROR__.recovers?.() || location.reload())</script>
+    <script
+        type="application/json">{"overlay":{"mode":"overlay","cwd":"/home/zhixueyunzhou/zhixueyunzhou/YunZhai","channel":"/__nuxt_dev__/error","theme":{"name":"Nuxt","url":"https://nuxt.com","accent":"#00dc82","vars":{"--mb-bg":"#0a0a0a","--mb-fg":"#ffffff","--mb-font-sans":"'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif","--mb-font-display":"'Outfit', var(--mb-font-sans)"},"css":".mb-brand svg{color:var(--mb-accent)}\n.mb-message{font-weight:500}\n:root[data-theme='light'],:host([data-theme='light']){--mb-fg:#171717;--mb-accent-ink:#007f45;--mb-shadow:0 24px 64px -24px rgb(0 0 0 / 0.2), 0 0 0 1px var(--mb-line)}\n:root[data-theme='light'] .mb-progress-bar,:host([data-theme='light']) .mb-progress-bar,:root[data-theme='light'] .mb-framework[aria-checked='true'] .mb-switch-track,:host([data-theme='light']) .mb-framework[aria-checked='true'] .mb-switch-track,:root[data-theme='light'] .mb-live[data-connected]::before,:host([data-theme='light']) .mb-live[data-connected]::before{background:#00c16a}","logo":"\u003csvg viewBox=\"0 0 48 32\" aria-hidden=\"true\">\u003cpath d=\"M26.88 32H44.64C45.2068 32.0001 45.7492 31.8009 46.24 31.52C46.7308 31.2391 47.2367 30.8865 47.52 30.4C47.8033 29.9135 48.0002 29.3615 48 28.7998C47.9998 28.2381 47.8037 27.6864 47.52 27.2001L35.52 6.56C35.2368 6.0736 34.8907 5.72084 34.4 5.44C33.9093 5.15916 33.2066 4.96 32.64 4.96C32.0734 4.96 31.5307 5.15916 31.04 5.44C30.5493 5.72084 30.2032 6.0736 29.92 6.56L26.88 11.84L20.8 1.59962C20.5165 1.11326 20.1708 0.600786 19.68 0.32C19.1892 0.0392139 18.6467 0 18.08 0C17.5133 0 16.9708 0.0392139 16.48 0.32C15.9892 0.600786 15.4835 1.11326 15.2 1.59962L0.32 27.2001C0.0363166 27.6864 0.000246899 28.2381 3.05588e-07 28.7998C-0.000246288 29.3615 0.0367437 29.9134 0.32 30.3999C0.603256 30.8864 1.10919 31.2391 1.6 31.52C2.09081 31.8009 2.63324 32.0001 3.2 32H14.4C18.8379 32 22.068 30.0092 24.32 26.24L29.76 16.8L32.64 11.84L41.44 26.88H29.76L26.88 32ZM14.24 26.88H6.4L18.08 6.72L24 16.8L20.0786 23.636C18.5831 26.0816 16.878 26.88 14.24 26.88Z\"/>\u003c/svg>"},"requestId":"96918662-d325-4945-9dfd-64adcd6ea37a","version":"1.3.1","startMinimized":true,"tag":"nuxt-error-overlay","styles":":host{--mb-accent:#00dc82;--mb-bg:#0a0a0a;--mb-fg:#ffffff;--mb-font-sans:'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;--mb-font-display:'Outfit', var(--mb-font-sans)}\n.mb-brand svg{color:var(--mb-accent)}\n.mb-message{font-weight:500}\n:root[data-theme='light'],:host([data-theme='light']){--mb-fg:#171717;--mb-accent-ink:#007f45;--mb-shadow:0 24px 64px -24px rgb(0 0 0 / 0.2), 0 0 0 1px var(--mb-line)}\n:root[data-theme='light'] .mb-progress-bar,:host([data-theme='light']) .mb-progress-bar,:root[data-theme='light'] .mb-framework[aria-checked='true'] .mb-switch-track,:host([data-theme='light']) .mb-framework[aria-checked='true'] .mb-switch-track,:root[data-theme='light'] .mb-live[data-connected]::before,:host([data-theme='light']) .mb-live[data-connected]::before{background:#00c16a}\n:host{all:initial;direction:ltr;display:contents}","stylesUrl":"/__nuxt_dev__/error/client.css?v=2tfeai4s5la8n"},"script":"/__nuxt_dev__/error/client.js?v=1eu6yuy65fujy","awaitHost":500}</script>
+    <script defer src="/__nuxt_dev__/error/badge.js?v=3956ip4tof88x"></script>
+</head>
+
+<body>
+    <div id="__nuxt">
+        <div id="top" class="min-h-screen bg-[#f4f4ee] text-ink">
+            <div></div><!-- 移动端遮罩 --><!----><!-- 左侧导航 -->
+            <aside
+                class="-translate-x-full fixed inset-y-0 left-0 z-50 flex w-[248px] flex-col border-r border-ink/10 bg-[#fafaf6] transition-transform duration-300 lg:translate-x-0"
+                aria-label="主导航">
+                <div class="flex h-[68px] items-center justify-between border-b border-ink/10 px-4"><button
+                        type="button" class="group flex items-center gap-3 text-left"><span
+                            class="relative grid h-10 w-10 place-items-center rounded-[13px] bg-ink text-paper shadow-soft transition-transform duration-300 group-hover:-rotate-3"><svg
+                                viewBox="0 0 32 32" class="h-6 w-6" fill="none" aria-hidden="true">
+                                <path
+                                    d="M7 19.5c0-3.2 2.4-5.7 5.5-5.7.9-3.4 3.8-5.8 7.5-5.8 4.3 0 7.7 3.3 7.7 7.5 0 .7-.1 1.4-.3 2 1.4.8 2.3 2.3 2.3 4 0 2.6-2.2 4.7-4.9 4.7H11.2C8.7 26.2 7 24 7 21.3v-1.8Z"
+                                    stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"></path>
+                                <path d="M11.5 23.5h10.2M13.8 18.8h6.1" stroke="currentColor" stroke-width="1.7"
+                                    stroke-linecap="round"></path>
+                            </svg><span
+                                class="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-seal ring-2 ring-[#fafaf6]"></span></span><span
+                            class="flex flex-col"><span
+                                class="font-display text-[21px] font-bold leading-none tracking-[0.08em]">云斋</span><span
+                                class="mt-1 text-[9px] font-semibold uppercase leading-none tracking-[0.28em] text-ink-soft">
+                                YunZhai </span></span></button><button type="button"
+                        class="grid h-9 w-9 place-items-center rounded-xl text-ink-soft transition hover:bg-white hover:text-ink lg:hidden"
+                        aria-label="关闭导航栏"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-5 w-5">
+                            <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8"
+                                stroke-linecap="round" stroke-linejoin="round"></path>
+                        </svg></button></div>
+                <div class="px-3 pt-3"><button type="button"
+                        class="flex w-full items-center gap-3 rounded-2xl border border-ink/10 bg-white px-3 py-3 text-left shadow-[0_8px_24px_-20px_rgba(23,35,29,0.4)] transition hover:border-ink/20"><span
+                            class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-jade-light text-jade"><svg
+                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px]">
+                                <path d="M12 3 20 6v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3Zm-3 9 2 2 4-4"
+                                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                    stroke-linejoin="round"></path>
+                            </svg></span><span class="min-w-0 flex-1"><span
+                                class="block text-[13px] font-semibold text-ink">私有藏馆</span><span
+                                class="mt-0.5 block truncate font-mono text-[9px] text-ink-soft">s3://yunzhai-vault</span></span><svg
+                            viewBox="0 0 24 24" fill="none" aria-hidden="true"
+                            class="h-4 w-4 shrink-0 text-ink-soft/60">
+                            <path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                stroke-linejoin="round"></path>
+                        </svg></button></div>
+                <nav class="flex-1 overflow-y-auto px-3 py-5">
+                    <p class="px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-soft/65">工作区</p>
+                    <div class="mt-2 space-y-1"><!--[--><button type="button"
+                            class="bg-[#e7efe9] font-semibold text-jade relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition"><span
+                                class="absolute -left-3 h-5 w-1 rounded-r-full bg-jade"></span><svg viewBox="0 0 24 24"
+                                fill="none" aria-hidden="true" class="h-[18px] w-[18px] shrink-0">
+                                <path d="M4 4h6v6H4zM14 4h6v10h-6zM4 14h6v6H4zM14 18h6v2h-6z" stroke="currentColor"
+                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+                            </svg><span class="flex-1">工作台</span><!----></button><button type="button"
+                            class="text-ink-soft hover:bg-white hover:text-ink relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition"><!----><svg
+                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px] shrink-0">
+                                <path d="m12 2.8 8 4.4v9.6l-8 4.4-8-4.4V7.2l8-4.4Zm-8 4.4 8 4.4 8-4.4M12 11.6v9.6"
+                                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                    stroke-linejoin="round"></path>
+                            </svg><span class="flex-1">模型仓库</span><span
+                                class="bg-ink/5 text-ink-soft rounded-full px-2 py-0.5 text-[10px] font-bold">128</span></button><button
+                            type="button"
+                            class="text-ink-soft hover:bg-white hover:text-ink relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition"><!----><svg
+                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px] shrink-0">
+                                <path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Zm-9 8.5 9 4.5 9-4.5M3 16l9 4.5 9-4.5"
+                                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                    stroke-linejoin="round"></path>
+                            </svg><span class="flex-1">数据集仓库</span><span
+                                class="bg-ink/5 text-ink-soft rounded-full px-2 py-0.5 text-[10px] font-bold">36</span></button><button
+                            type="button"
+                            class="text-ink-soft hover:bg-white hover:text-ink relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition"><!----><svg
+                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px] shrink-0">
+                                <path
+                                    d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3Zm0 0v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"
+                                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                    stroke-linejoin="round"></path>
+                            </svg><span class="flex-1">存储管理</span><!----></button><button type="button"
+                            class="text-ink-soft hover:bg-white hover:text-ink relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition"><!----><svg
+                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px] shrink-0">
+                                <path d="M20 7v5h-5M4 17v-5h5M6.1 8a7 7 0 0 1 11.4-1L20 12M4 12l2.5 5a7 7 0 0 0 11.4-1"
+                                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                    stroke-linejoin="round"></path>
+                            </svg><span class="flex-1">同步任务</span><span
+                                class="bg-ink/5 text-ink-soft rounded-full px-2 py-0.5 text-[10px] font-bold">1</span></button><!--]-->
+                    </div>
+                    <p class="mt-7 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-soft/65">系统</p>
+                    <div class="mt-2 space-y-1"><!--[--><button type="button"
+                            class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft transition hover:bg-white hover:text-ink"><svg
+                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px] shrink-0">
+                                <path d="m4 6 5 5-5 5M12 17h8" stroke="currentColor" stroke-width="1.8"
+                                    stroke-linecap="round" stroke-linejoin="round"></path>
+                            </svg><span class="flex-1">CLI 与 API</span><svg viewBox="0 0 24 24" fill="none"
+                                aria-hidden="true" class="h-3.5 w-3.5 opacity-45">
+                                <path d="M7 17 17 7M8 7h9v9" stroke="currentColor" stroke-width="1.8"
+                                    stroke-linecap="round" stroke-linejoin="round"></path>
+                            </svg></button><button type="button"
+                            class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft transition hover:bg-white hover:text-ink"><svg
+                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px] shrink-0">
+                                <path
+                                    d="M15 7a4 4 0 1 1-3.8 5.2L4 19.4V21h3v-2h2v-2h2l1.2-1.2A4 4 0 0 1 15 7Zm0 1.5h.01"
+                                    stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                    stroke-linejoin="round"></path>
+                            </svg><span class="flex-1">访问凭证</span><svg viewBox="0 0 24 24" fill="none"
+                                aria-hidden="true" class="h-3.5 w-3.5 opacity-45">
+                                <path d="M7 17 17 7M8 7h9v9" stroke="currentColor" stroke-width="1.8"
+                                    stroke-linecap="round" stroke-linejoin="round"></path>
+                            </svg></button><button type="button"
+                            class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-ink-soft transition hover:bg-white hover:text-ink"><svg
+                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px] shrink-0">
+                                <path d="M4 7h10M18 7h2M4 17h2M10 17h10M8 5v4M16 15v4" stroke="currentColor"
+                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+                            </svg><span class="flex-1">系统设置</span><svg viewBox="0 0 24 24" fill="none"
+                                aria-hidden="true" class="h-3.5 w-3.5 opacity-45">
+                                <path d="M7 17 17 7M8 7h9v9" stroke="currentColor" stroke-width="1.8"
+                                    stroke-linecap="round" stroke-linejoin="round"></path>
+                            </svg></button><!--]--></div>
+                </nav>
+                <div class="border-t border-ink/10 p-3">
+                    <div class="rounded-2xl border border-ink/10 bg-white p-3.5">
+                        <div class="flex items-center justify-between"><span
+                                class="text-[11px] font-semibold text-ink">存储用量</span><span
+                                class="font-mono text-[10px] font-semibold text-jade">58%</span></div>
+                        <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-ink/5">
+                            <div class="flex h-full w-[58%] overflow-hidden rounded-full">
+                                <div class="h-full w-[40%] bg-jade"></div>
+                                <div class="h-full w-[60%] bg-[#bea248]"></div>
+                            </div>
+                        </div>
+                        <div class="mt-2 flex items-center justify-between text-[10px] text-ink-soft"><span>4.6 TB
+                                已用</span><span>共 8 TB</span></div>
+                    </div>
+                    <div class="mt-3 flex items-center gap-3 px-1 py-1"><span
+                            class="grid h-9 w-9 place-items-center rounded-full bg-ink font-display text-sm font-bold text-white">
+                            斋 </span>
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate text-xs font-semibold text-ink">藏馆管理员</p>
+                            <p class="mt-0.5 truncate text-[10px] text-ink-soft">admin@yunzhai.local</p>
+                        </div><span class="h-2 w-2 rounded-full bg-[#3c9a76]" title="在线"></span>
+                    </div>
+                </div>
+            </aside><!-- 右侧工作区 -->
+            <div class="lg:pl-[248px]"><!-- 顶栏 -->
+                <header class="sticky top-0 z-30 border-b border-ink/10 bg-[#f4f4ee]/88 backdrop-blur-xl">
+                    <div class="flex h-[68px] items-center gap-3 px-4 sm:px-6 lg:px-8"><button type="button"
+                            class="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-ink/10 bg-white text-ink lg:hidden"
+                            aria-label="打开导航栏"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-5 w-5">
+                                <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8"
+                                    stroke-linecap="round" stroke-linejoin="round"></path>
+                            </svg></button>
+                        <div class="shrink-0">
+                            <p class="hidden text-xs text-ink-soft sm:block"> 云斋 <span
+                                    class="mx-1.5 text-ink/25">/</span><span class="font-semibold text-ink">工作台</span>
+                            </p>
+                            <p class="font-display text-lg font-bold sm:hidden">工作台</p>
+                        </div>
+                        <form class="ml-auto hidden min-w-0 flex-1 justify-end sm:flex"><label
+                                class="relative block w-full max-w-[360px]"><span class="sr-only">搜索模型、数据集或对象</span><svg
+                                    viewBox="0 0 24 24" fill="none" aria-hidden="true"
+                                    class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft">
+                                    <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 5 5" stroke="currentColor"
+                                        stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
+                                </svg><input value="" type="search" placeholder="搜索模型、数据集或对象..."
+                                    class="h-10 w-full rounded-xl border border-ink/10 bg-white pl-10 pr-14 text-xs text-ink outline-none transition placeholder:text-ink-soft/65 focus:border-jade/45 focus:ring-4 focus:ring-jade/10"><kbd
+                                    class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-ink/10 bg-paper px-1.5 py-0.5 font-mono text-[9px] text-ink-soft/70">
+                                    / </kbd></label></form>
+                        <div class="ml-auto flex shrink-0 items-center gap-2 sm:ml-0"><span
+                                class="hidden items-center gap-1.5 rounded-full border border-ink/10 bg-white/70 px-3 py-2 text-[10px] font-semibold text-ink-soft xl:flex"><span
+                                    class="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-[#3c9a76]"></span> S3 已连接
+                            </span><button type="button"
+                                class="grid h-10 w-10 place-items-center rounded-xl text-ink-soft transition hover:bg-white hover:text-ink"
+                                aria-label="帮助"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"
+                                    class="h-[19px] w-[19px]">
+                                    <path
+                                        d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9.5 9a2.7 2.7 0 1 1 4.3 2.2c-1.2.8-1.8 1.3-1.8 2.8M12 18h.01"
+                                        stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                        stroke-linejoin="round"></path>
+                                </svg></button><button type="button"
+                                class="relative grid h-10 w-10 place-items-center rounded-xl text-ink-soft transition hover:bg-white hover:text-ink"
+                                aria-label="通知"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"
+                                    class="h-[19px] w-[19px]">
+                                    <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7ZM10 20h4"
+                                        stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                        stroke-linejoin="round"></path>
+                                </svg><span
+                                    class="absolute right-2.5 top-2.5 h-1.5 w-1.5 rounded-full bg-seal ring-2 ring-[#f4f4ee]"></span></button><span
+                                class="grid h-9 w-9 place-items-center rounded-full bg-ink font-display text-xs font-bold text-white"
+                                title="藏馆管理员"> 斋 </span></div>
+                    </div>
+                </header>
+                <main class="mx-auto max-w-[1540px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8"><!-- 工作台标题 -->
+                    <section class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+                        <div>
+                            <div class="flex items-center gap-2 text-[11px] font-medium text-ink-soft"><span
+                                    class="h-1.5 w-1.5 rounded-full bg-[#3c9a76]"></span> 私有存储运行正常 </div>
+                            <h1 class="mt-2 font-display text-3xl font-bold tracking-[-0.03em] text-ink sm:text-[34px]">
+                                工作台 </h1>
+                            <p class="mt-2 text-sm text-ink-soft">模型、数据集与存储节点，一屏尽览。</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5"><button type="button"
+                                class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-4 py-2.5 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8]"><svg
+                                    viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-4 w-4 text-ink-soft">
+                                    <path
+                                        d="M20 7v5h-5M4 17v-5h5M6.1 8a7 7 0 0 1 11.4-1L20 12M4 12l2.5 5a7 7 0 0 0 11.4-1"
+                                        stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                        stroke-linejoin="round"></path>
+                                </svg> 刷新数据 </button><button type="button"
+                                class="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark"><svg
+                                    viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-4 w-4">
+                                    <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8"
+                                        stroke-linecap="round" stroke-linejoin="round"></path>
+                                </svg> 上传藏品 </button></div>
+                    </section><!-- 指标卡 -->
+                    <section class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="数据概览"><!--[-->
+                        <article
+                            class="rounded-[20px] border border-ink/10 bg-white p-5 shadow-[0_12px_35px_-30px_rgba(23,35,29,0.35)] transition duration-300 hover:-translate-y-0.5 hover:border-ink/20">
+                            <div class="flex items-start justify-between gap-3">
+                                <p class="text-xs font-medium text-ink-soft">模型仓库</p><span
+                                    class="bg-[#e7efe9] text-jade grid h-9 w-9 place-items-center rounded-xl"><svg
+                                        viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px]">
+                                        <path
+                                            d="m12 2.8 8 4.4v9.6l-8 4.4-8-4.4V7.2l8-4.4Zm-8 4.4 8 4.4 8-4.4M12 11.6v9.6"
+                                            stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                            stroke-linejoin="round"></path>
+                                    </svg></span>
+                            </div>
+                            <div class="mt-4 flex items-baseline gap-2">
+                                <p class="font-display text-[30px] font-bold leading-none tracking-[-0.035em] text-ink">
+                                    128</p><span class="text-[11px] font-medium text-ink-soft">件模型</span>
+                            </div><!---->
+                            <p class="mt-3 border-t border-ink/8 pt-3 text-[11px] text-ink-soft">本周新增 6 件</p>
+                        </article>
+                        <article
+                            class="rounded-[20px] border border-ink/10 bg-white p-5 shadow-[0_12px_35px_-30px_rgba(23,35,29,0.35)] transition duration-300 hover:-translate-y-0.5 hover:border-ink/20">
+                            <div class="flex items-start justify-between gap-3">
+                                <p class="text-xs font-medium text-ink-soft">数据集仓库</p><span
+                                    class="bg-[#f2eddc] text-[#8a7029] grid h-9 w-9 place-items-center rounded-xl"><svg
+                                        viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px]">
+                                        <path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Zm-9 8.5 9 4.5 9-4.5M3 16l9 4.5 9-4.5"
+                                            stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                            stroke-linejoin="round"></path>
+                                    </svg></span>
+                            </div>
+                            <div class="mt-4 flex items-baseline gap-2">
+                                <p class="font-display text-[30px] font-bold leading-none tracking-[-0.035em] text-ink">
+                                    36</p><span class="text-[11px] font-medium text-ink-soft">件数据集</span>
+                            </div><!---->
+                            <p class="mt-3 border-t border-ink/8 pt-3 text-[11px] text-ink-soft">本周新增 2 件</p>
+                        </article>
+                        <article
+                            class="rounded-[20px] border border-ink/10 bg-white p-5 shadow-[0_12px_35px_-30px_rgba(23,35,29,0.35)] transition duration-300 hover:-translate-y-0.5 hover:border-ink/20">
+                            <div class="flex items-start justify-between gap-3">
+                                <p class="text-xs font-medium text-ink-soft">已用存储</p><span
+                                    class="bg-[#e4eef1] text-[#3e7c8d] grid h-9 w-9 place-items-center rounded-xl"><svg
+                                        viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px]">
+                                        <path
+                                            d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3Zm0 0v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"
+                                            stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                            stroke-linejoin="round"></path>
+                                    </svg></span>
+                            </div>
+                            <div class="mt-4 flex items-baseline gap-2">
+                                <p class="font-display text-[30px] font-bold leading-none tracking-[-0.035em] text-ink">
+                                    4.6 TB</p><span class="text-[11px] font-medium text-ink-soft">/ 8 TB</span>
+                            </div>
+                            <div class="mt-4 h-1.5 overflow-hidden rounded-full bg-ink/5">
+                                <div class="h-full w-[58%] rounded-full bg-jade"></div>
+                            </div>
+                            <p class="mt-3 border-t border-ink/8 pt-3 text-[11px] text-ink-soft">已使用 58%</p>
+                        </article>
+                        <article
+                            class="rounded-[20px] border border-ink/10 bg-white p-5 shadow-[0_12px_35px_-30px_rgba(23,35,29,0.35)] transition duration-300 hover:-translate-y-0.5 hover:border-ink/20">
+                            <div class="flex items-start justify-between gap-3">
+                                <p class="text-xs font-medium text-ink-soft">同步任务</p><span
+                                    class="bg-[#f4e6dc] text-[#b35d3d] grid h-9 w-9 place-items-center rounded-xl"><svg
+                                        viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-[18px] w-[18px]">
+                                        <path
+                                            d="M20 7v5h-5M4 17v-5h5M6.1 8a7 7 0 0 1 11.4-1L20 12M4 12l2.5 5a7 7 0 0 0 11.4-1"
+                                            stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                            stroke-linejoin="round"></path>
+                                    </svg></span>
+                            </div>
+                            <div class="mt-4 flex items-baseline gap-2">
+                                <p class="font-display text-[30px] font-bold leading-none tracking-[-0.035em] text-ink">
+                                    3</p><span class="text-[11px] font-medium text-ink-soft">个任务</span>
+                            </div><!---->
+                            <p class="mt-3 border-t border-ink/8 pt-3 text-[11px] text-ink-soft">1 进行中 · 2 已完成</p>
+                        </article><!--]-->
+                    </section><!-- 主内容区 -->
+                    <div class="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(330px,0.78fr)]"><!-- 最近藏品 -->
+                        <section id="artifacts"
+                            class="scroll-mt-24 overflow-hidden rounded-[22px] border border-ink/10 bg-white shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)]">
+                            <div class="border-b border-ink/10 p-5 sm:p-6">
+                                <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                                    <div>
+                                        <h2 class="font-display text-xl font-bold tracking-[-0.02em] text-ink">最近藏品</h2>
+                                        <p class="mt-1 text-xs text-ink-soft">最近更新与归档的模型和数据集</p>
+                                    </div><button type="button"
+                                        class="inline-flex items-center gap-1.5 text-xs font-semibold text-jade transition hover:text-jade-dark">
+                                        查看全部 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"
+                                            class="h-3.5 w-3.5">
+                                            <path d="M4 12h16m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.8"
+                                                stroke-linecap="round" stroke-linejoin="round"></path>
+                                        </svg></button>
+                                </div>
+                                <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <div class="flex flex-wrap items-center gap-1.5"><!--[--><button type="button"
+                                            class="bg-ink text-white shadow-sm rounded-lg px-3 py-2 text-[11px] font-semibold transition">全部</button><button
+                                            type="button"
+                                            class="bg-paper text-ink-soft hover:bg-paper-deep hover:text-ink rounded-lg px-3 py-2 text-[11px] font-semibold transition">模型</button><button
+                                            type="button"
+                                            class="bg-paper text-ink-soft hover:bg-paper-deep hover:text-ink rounded-lg px-3 py-2 text-[11px] font-semibold transition">数据集</button><!--]--><span
+                                            class="ml-1.5 text-[11px] text-ink-soft/65">6 件 </span></div><label
+                                        class="relative block sm:hidden"><span class="sr-only">搜索藏品</span><svg
+                                            viewBox="0 0 24 24" fill="none" aria-hidden="true"
+                                            class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft">
+                                            <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 5 5"
+                                                stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                                                stroke-linejoin="round"></path>
+                                        </svg><input value="" type="search" placeholder="搜索藏品..."
+                                            class="h-10 w-full rounded-xl border border-ink/10 bg-paper pl-9 pr-3 text-xs outline-none focus:border-jade/40"></label>
+                                </div>
+                            </div>
+                            <div>
+                                <div
+                                    class="hidden grid-cols-[minmax(0,2fr)_88px_88px_86px_74px] gap-3 border-b border-ink/8 bg-[#fbfbf8] px-6 py-2.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-soft/70 sm:grid">
+                                    <span>藏品</span><span>类型</span><span>大小</span><span>状态</span><span
+                                        class="text-right">操作</span></div>
+                                <div class="divide-y divide-ink/8"><!--[-->
+                                    <article
+                                        class="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 transition hover:bg-[#fbfbf8] sm:grid-cols-[minmax(0,2fr)_88px_88px_86px_74px] sm:px-6">
+                                        <div class="flex min-w-0 items-center gap-3.5"><span
+                                                class="border-[#d7e4db] bg-[#e8f0eb] text-[#1f6f5c] grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border font-display text-base font-bold">Q</span>
+                                            <div class="min-w-0">
+                                                <h3 class="truncate text-[13px] font-semibold text-ink">
+                                                    Qwen2.5-7B-Instruct</h3>
+                                                <p class="mt-1 truncate text-[10px] text-ink-soft">Qwen · 语言模型 <span
+                                                        class="sm:hidden"> · 15.2 GB · 2 分钟前</span></p>
+                                            </div>
+                                        </div><span class="hidden sm:block"><span
+                                                class="bg-jade-light text-jade inline-flex rounded-md px-2 py-1 text-[10px] font-semibold">模型</span></span><span
+                                            class="hidden text-[11px] font-semibold text-ink sm:block">15.2
+                                            GB</span><span class="hidden sm:block"><span
+                                                class="text-jade inline-flex items-center gap-1.5 text-[10px] font-semibold"><span
+                                                    class="bg-[#3c9a76] h-1.5 w-1.5 rounded-full"></span>
+                                                已归档</span></span><button type="button"
+                                            class="bg-ink text-white hover:bg-jade-dark inline-flex items-center justify-center gap-1.5 justify-self-end rounded-lg px-3 py-2 text-[10px] font-bold transition"><svg
+                                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                                <path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor"
+                                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                </path>
+                                            </svg> 拉取</button>
+                                    </article>
+                                    <article
+                                        class="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 transition hover:bg-[#fbfbf8] sm:grid-cols-[minmax(0,2fr)_88px_88px_86px_74px] sm:px-6">
+                                        <div class="flex min-w-0 items-center gap-3.5"><span
+                                                class="border-[#d9e4e9] bg-[#e7eef2] text-[#315f74] grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border font-display text-base font-bold">深</span>
+                                            <div class="min-w-0">
+                                                <h3 class="truncate text-[13px] font-semibold text-ink">
+                                                    DeepSeek-R1-Distill-Qwen-7B</h3>
+                                                <p class="mt-1 truncate text-[10px] text-ink-soft">deepseek-ai · 推理模型
+                                                    <span class="sm:hidden"> · 15.2 GB · 今天 10:24</span></p>
+                                            </div>
+                                        </div><span class="hidden sm:block"><span
+                                                class="bg-jade-light text-jade inline-flex rounded-md px-2 py-1 text-[10px] font-semibold">模型</span></span><span
+                                            class="hidden text-[11px] font-semibold text-ink sm:block">15.2
+                                            GB</span><span class="hidden sm:block"><span
+                                                class="text-ink-soft inline-flex items-center gap-1.5 text-[10px] font-semibold"><span
+                                                    class="bg-ink/20 h-1.5 w-1.5 rounded-full"></span>
+                                                未归档</span></span><button type="button"
+                                            class="border border-ink/12 bg-white text-ink hover:border-ink/25 hover:bg-paper inline-flex items-center justify-center gap-1.5 justify-self-end rounded-lg px-3 py-2 text-[10px] font-bold transition"><svg
+                                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                                <path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14" stroke="currentColor"
+                                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                </path>
+                                            </svg> 归档</button>
+                                    </article>
+                                    <article
+                                        class="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 transition hover:bg-[#fbfbf8] sm:grid-cols-[minmax(0,2fr)_88px_88px_86px_74px] sm:px-6">
+                                        <div class="flex min-w-0 items-center gap-3.5"><span
+                                                class="border-[#e6dfc8] bg-[#f2eddc] text-[#796526] grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border font-display text-base font-bold">O</span>
+                                            <div class="min-w-0">
+                                                <h3 class="truncate text-[13px] font-semibold text-ink">
+                                                    Open-Orca/OpenOrca</h3>
+                                                <p class="mt-1 truncate text-[10px] text-ink-soft">Open-Orca · 指令数据
+                                                    <span class="sm:hidden"> · 3.4 GB · 昨天</span></p>
+                                            </div>
+                                        </div><span class="hidden sm:block"><span
+                                                class="bg-[#f2eddc] text-[#80652a] inline-flex rounded-md px-2 py-1 text-[10px] font-semibold">数据集</span></span><span
+                                            class="hidden text-[11px] font-semibold text-ink sm:block">3.4
+                                            GB</span><span class="hidden sm:block"><span
+                                                class="text-jade inline-flex items-center gap-1.5 text-[10px] font-semibold"><span
+                                                    class="bg-[#3c9a76] h-1.5 w-1.5 rounded-full"></span>
+                                                已归档</span></span><button type="button"
+                                            class="bg-ink text-white hover:bg-jade-dark inline-flex items-center justify-center gap-1.5 justify-self-end rounded-lg px-3 py-2 text-[10px] font-bold transition"><svg
+                                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                                <path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor"
+                                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                </path>
+                                            </svg> 拉取</button>
+                                    </article>
+                                    <article
+                                        class="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 transition hover:bg-[#fbfbf8] sm:grid-cols-[minmax(0,2fr)_88px_88px_86px_74px] sm:px-6">
+                                        <div class="flex min-w-0 items-center gap-3.5"><span
+                                                class="border-[#eed9cc] bg-[#f5e9e1] text-[#b35d3d] grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border font-display text-base font-bold">F</span>
+                                            <div class="min-w-0">
+                                                <h3 class="truncate text-[13px] font-semibold text-ink">FLUX.1-dev</h3>
+                                                <p class="mt-1 truncate text-[10px] text-ink-soft">black-forest-labs ·
+                                                    视觉生成 <span class="sm:hidden"> · 23.8 GB · 2 天前</span></p>
+                                            </div>
+                                        </div><span class="hidden sm:block"><span
+                                                class="bg-jade-light text-jade inline-flex rounded-md px-2 py-1 text-[10px] font-semibold">模型</span></span><span
+                                            class="hidden text-[11px] font-semibold text-ink sm:block">23.8
+                                            GB</span><span class="hidden sm:block"><span
+                                                class="text-jade inline-flex items-center gap-1.5 text-[10px] font-semibold"><span
+                                                    class="bg-[#3c9a76] h-1.5 w-1.5 rounded-full"></span>
+                                                已归档</span></span><button type="button"
+                                            class="bg-ink text-white hover:bg-jade-dark inline-flex items-center justify-center gap-1.5 justify-self-end rounded-lg px-3 py-2 text-[10px] font-bold transition"><svg
+                                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                                <path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor"
+                                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                </path>
+                                            </svg> 拉取</button>
+                                    </article>
+                                    <article
+                                        class="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 transition hover:bg-[#fbfbf8] sm:grid-cols-[minmax(0,2fr)_88px_88px_86px_74px] sm:px-6">
+                                        <div class="flex min-w-0 items-center gap-3.5"><span
+                                                class="border-[#d6e4e8] bg-[#e7f0f2] text-[#357181] grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border font-display text-base font-bold">W</span>
+                                            <div class="min-w-0">
+                                                <h3 class="truncate text-[13px] font-semibold text-ink">Whisper-Large-v3
+                                                </h3>
+                                                <p class="mt-1 truncate text-[10px] text-ink-soft">openai · 语音识别 <span
+                                                        class="sm:hidden"> · 3.1 GB · 3 天前</span></p>
+                                            </div>
+                                        </div><span class="hidden sm:block"><span
+                                                class="bg-jade-light text-jade inline-flex rounded-md px-2 py-1 text-[10px] font-semibold">模型</span></span><span
+                                            class="hidden text-[11px] font-semibold text-ink sm:block">3.1
+                                            GB</span><span class="hidden sm:block"><span
+                                                class="text-jade inline-flex items-center gap-1.5 text-[10px] font-semibold"><span
+                                                    class="bg-[#3c9a76] h-1.5 w-1.5 rounded-full"></span>
+                                                已归档</span></span><button type="button"
+                                            class="bg-ink text-white hover:bg-jade-dark inline-flex items-center justify-center gap-1.5 justify-self-end rounded-lg px-3 py-2 text-[10px] font-bold transition"><svg
+                                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                                <path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor"
+                                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                </path>
+                                            </svg> 拉取</button>
+                                    </article>
+                                    <article
+                                        class="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 transition hover:bg-[#fbfbf8] sm:grid-cols-[minmax(0,2fr)_88px_88px_86px_74px] sm:px-6">
+                                        <div class="flex min-w-0 items-center gap-3.5"><span
+                                                class="border-[#e3d9be] bg-[#f0ead9] text-[#80652a] grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border font-display text-base font-bold">W</span>
+                                            <div class="min-w-0">
+                                                <h3 class="truncate text-[13px] font-semibold text-ink">
+                                                    Salesforce/wikitext</h3>
+                                                <p class="mt-1 truncate text-[10px] text-ink-soft">Salesforce · 文本语料
+                                                    <span class="sm:hidden"> · 1.1 GB · 1 周前</span></p>
+                                            </div>
+                                        </div><span class="hidden sm:block"><span
+                                                class="bg-[#f2eddc] text-[#80652a] inline-flex rounded-md px-2 py-1 text-[10px] font-semibold">数据集</span></span><span
+                                            class="hidden text-[11px] font-semibold text-ink sm:block">1.1
+                                            GB</span><span class="hidden sm:block"><span
+                                                class="text-ink-soft inline-flex items-center gap-1.5 text-[10px] font-semibold"><span
+                                                    class="bg-ink/20 h-1.5 w-1.5 rounded-full"></span>
+                                                未归档</span></span><button type="button"
+                                            class="border border-ink/12 bg-white text-ink hover:border-ink/25 hover:bg-paper inline-flex items-center justify-center gap-1.5 justify-self-end rounded-lg px-3 py-2 text-[10px] font-bold transition"><svg
+                                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                                <path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14" stroke="currentColor"
+                                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                </path>
+                                            </svg> 归档</button>
+                                    </article><!--]-->
+                                </div>
+                            </div>
+                        </section><!-- 右侧信息卡 -->
+                        <aside class="flex flex-col gap-5"><!-- 存储概览 -->
+                            <section id="storage"
+                                class="scroll-mt-24 rounded-[22px] border border-ink/10 bg-white p-5 shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)] sm:p-6">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <h2 class="font-display text-xl font-bold tracking-[-0.02em]">存储概览</h2>
+                                        <p class="mt-1 text-xs text-ink-soft">S3 兼容对象存储</p>
+                                    </div><span
+                                        class="inline-flex items-center gap-1.5 rounded-full bg-jade-light px-2.5 py-1.5 text-[10px] font-bold text-jade"><span
+                                            class="h-1.5 w-1.5 rounded-full bg-jade"></span> 已连接 </span>
+                                </div>
+                                <div class="mt-6 flex items-center gap-5">
+                                    <div class="relative h-[112px] w-[112px] shrink-0 rounded-full p-2.5"
+                                        style="background:conic-gradient(#1f6f5c 0 24%, #bea248 24% 58%, #e9ebe5 58% 100%);">
+                                        <div
+                                            class="grid h-full w-full place-items-center rounded-full bg-white text-center">
+                                            <div>
+                                                <p class="font-display text-2xl font-bold leading-none text-ink">58%</p>
+                                                <p class="mt-1 text-[9px] font-medium text-ink-soft">已使用</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="min-w-0 flex-1 space-y-3">
+                                        <div class="flex items-center justify-between gap-2"><span
+                                                class="flex items-center gap-2 text-[11px] text-ink-soft"><span
+                                                    class="h-2 w-2 rounded-full bg-jade"></span> 模型 </span><span
+                                                class="text-[11px] font-semibold text-ink">1.9 TB</span></div>
+                                        <div class="flex items-center justify-between gap-2"><span
+                                                class="flex items-center gap-2 text-[11px] text-ink-soft"><span
+                                                    class="h-2 w-2 rounded-full bg-[#bea248]"></span> 数据集 </span><span
+                                                class="text-[11px] font-semibold text-ink">2.7 TB</span></div>
+                                        <div class="flex items-center justify-between gap-2"><span
+                                                class="flex items-center gap-2 text-[11px] text-ink-soft"><span
+                                                    class="h-2 w-2 rounded-full bg-[#e1e3dd]"></span> 可用 </span><span
+                                                class="text-[11px] font-semibold text-ink">3.4 TB</span></div>
+                                    </div>
+                                </div>
+                                <div class="mt-6 rounded-xl border border-ink/10 bg-[#fbfbf8] p-3.5">
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div class="min-w-0">
+                                            <p
+                                                class="text-[9px] font-bold uppercase tracking-[0.14em] text-ink-soft/65">
+                                                S3 Endpoint </p>
+                                            <p class="mt-1 truncate font-mono text-[11px] text-ink">s3://yunzhai-vault
+                                            </p>
+                                        </div><button type="button"
+                                            class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-ink/10 bg-white text-ink-soft transition hover:text-ink"
+                                            aria-label="复制 S3 地址"><svg viewBox="0 0 24 24" fill="none"
+                                                aria-hidden="true" class="h-3.5 w-3.5">
+                                                <path d="M9 9h10v10H9zM5 15H4V5h10v1" stroke="currentColor"
+                                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                </path>
+                                            </svg></button>
+                                    </div>
+                                </div>
+                                <div
+                                    class="mt-4 flex items-center justify-between border-t border-ink/8 pt-4 text-[10px] text-ink-soft">
+                                    <span>对象存储 · 私有化部署</span><span class="font-semibold text-jade">运行正常</span></div>
+                            </section><!-- CLI 卡片 -->
+                            <section
+                                class="overflow-hidden rounded-[22px] bg-[#15251f] p-5 text-white shadow-card sm:p-6">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <div
+                                            class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#90c7b3]">
+                                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                                <path d="m4 6 5 5-5 5M12 17h8" stroke="currentColor" stroke-width="1.8"
+                                                    stroke-linecap="round" stroke-linejoin="round"></path>
+                                            </svg> Quick CLI </div>
+                                        <h2 class="mt-2 font-display text-lg font-bold">从命令行接入</h2>
+                                    </div><button type="button"
+                                        class="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-medium text-white/55 transition hover:bg-white/5 hover:text-white">
+                                        文档 </button>
+                                </div>
+                                <div
+                                    class="mt-4 rounded-xl border border-white/10 bg-[#0c1813] p-3.5 font-mono text-[11px] leading-6">
+                                    <p class="overflow-x-auto whitespace-nowrap"><span
+                                            class="text-[#e79c86]">$</span><span class="text-white/90"> yunzhai pull
+                                            Qwen/Qwen2.5-7B-Instruct</span></p>
+                                    <p class="overflow-x-auto whitespace-nowrap"><span
+                                            class="text-[#e79c86]">$</span><span class="text-white/55"> yunzhai push
+                                            ./data --type dataset</span></p>
+                                </div>
+                                <div class="mt-4 flex items-center justify-between gap-3">
+                                    <p class="text-[10px] text-white/40">兼容 S3 · 支持上传与拉取</p><button type="button"
+                                        class="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-2 text-[10px] font-semibold text-white transition hover:bg-white/15"><svg
+                                            viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                            <path d="M9 9h10v10H9zM5 15H4V5h10v1" stroke="currentColor"
+                                                stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            </path>
+                                        </svg> 复制命令</button>
+                                </div>
+                            </section>
+                        </aside>
+                    </div><!-- 同步任务 -->
+                    <section id="tasks"
+                        class="mt-5 scroll-mt-24 rounded-[22px] border border-ink/10 bg-white p-5 shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)] sm:p-6">
+                        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                            <div>
+                                <h2 class="font-display text-xl font-bold tracking-[-0.02em]">同步任务</h2>
+                                <p class="mt-1 text-xs text-ink-soft">最近的上传与拉取进度</p>
+                            </div><button type="button"
+                                class="inline-flex items-center gap-1.5 self-start rounded-lg border border-ink/10 bg-white px-3 py-2 text-[11px] font-semibold text-ink transition hover:border-ink/20 hover:bg-paper"><svg
+                                    viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-3.5 w-3.5">
+                                    <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8"
+                                        stroke-linecap="round" stroke-linejoin="round"></path>
+                                </svg> 新建同步 </button>
+                        </div>
+                        <div class="mt-5 grid gap-3 lg:grid-cols-3"><!--[-->
+                            <article class="rounded-2xl border border-ink/10 bg-[#fbfbf8] p-4">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="flex min-w-0 items-center gap-3"><span
+                                            class="bg-jade-light text-jade grid h-9 w-9 shrink-0 place-items-center rounded-xl"><svg
+                                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-4 w-4">
+                                                <path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor"
+                                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                </path>
+                                            </svg></span>
+                                        <div class="min-w-0">
+                                            <p class="truncate text-xs font-semibold text-ink">Qwen2.5-7B-Instruct</p>
+                                            <p class="mt-1 text-[10px] text-ink-soft">拉取 · 模型</p>
+                                        </div>
+                                    </div><span
+                                        class="bg-jade-light text-jade shrink-0 rounded-full px-2 py-1 text-[9px] font-bold">同步中</span>
+                                </div>
+                                <div class="mt-4 h-1.5 overflow-hidden rounded-full bg-ink/5">
+                                    <div class="bg-jade h-full rounded-full transition-all duration-500"
+                                        style="width:72%;"></div>
+                                </div>
+                                <div class="mt-2.5 flex items-center justify-between gap-3 text-[10px] text-ink-soft">
+                                    <span>12 个对象 · 5.2 MB/s</span><span
+                                        class="font-mono font-semibold text-ink">72%</span></div>
+                            </article>
+                            <article class="rounded-2xl border border-ink/10 bg-[#fbfbf8] p-4">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="flex min-w-0 items-center gap-3"><span
+                                            class="bg-[#f2eddc] text-[#80652a] grid h-9 w-9 shrink-0 place-items-center rounded-xl"><svg
+                                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-4 w-4">
+                                                <path d="M12 16V4m0 0L7 9m5-5 5 5M5 20h14" stroke="currentColor"
+                                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                </path>
+                                            </svg></span>
+                                        <div class="min-w-0">
+                                            <p class="truncate text-xs font-semibold text-ink">Open-Orca/OpenOrca</p>
+                                            <p class="mt-1 text-[10px] text-ink-soft">上传 · 数据集</p>
+                                        </div>
+                                    </div><span
+                                        class="bg-[#f2eddc] text-[#80652a] shrink-0 rounded-full px-2 py-1 text-[9px] font-bold">已完成</span>
+                                </div>
+                                <div class="mt-4 h-1.5 overflow-hidden rounded-full bg-ink/5">
+                                    <div class="bg-[#b89a3d] h-full rounded-full transition-all duration-500"
+                                        style="width:100%;"></div>
+                                </div>
+                                <div class="mt-2.5 flex items-center justify-between gap-3 text-[10px] text-ink-soft">
+                                    <span>8 个分片 · 3.4 GB</span><span
+                                        class="font-mono font-semibold text-ink">100%</span></div>
+                            </article>
+                            <article class="rounded-2xl border border-ink/10 bg-[#fbfbf8] p-4">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div class="flex min-w-0 items-center gap-3"><span
+                                            class="bg-jade-light text-jade grid h-9 w-9 shrink-0 place-items-center rounded-xl"><svg
+                                                viewBox="0 0 24 24" fill="none" aria-hidden="true" class="h-4 w-4">
+                                                <path d="M12 4v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor"
+                                                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                </path>
+                                            </svg></span>
+                                        <div class="min-w-0">
+                                            <p class="truncate text-xs font-semibold text-ink">FLUX.1-dev</p>
+                                            <p class="mt-1 text-[10px] text-ink-soft">拉取 · 模型</p>
+                                        </div>
+                                    </div><span
+                                        class="bg-[#e4eef1] text-[#357181] shrink-0 rounded-full px-2 py-1 text-[9px] font-bold">已完成</span>
+                                </div>
+                                <div class="mt-4 h-1.5 overflow-hidden rounded-full bg-ink/5">
+                                    <div class="bg-[#4c8198] h-full rounded-full transition-all duration-500"
+                                        style="width:100%;"></div>
+                                </div>
+                                <div class="mt-2.5 flex items-center justify-between gap-3 text-[10px] text-ink-soft">
+                                    <span>18 个对象 · 23.8 GB</span><span
+                                        class="font-mono font-semibold text-ink">100%</span></div>
+                            </article><!--]-->
+                        </div>
+                    </section>
+                    <footer
+                        class="mt-7 flex flex-col gap-2 border-t border-ink/10 py-5 text-[10px] text-ink-soft/65 sm:flex-row sm:items-center sm:justify-between">
+                        <p>© 2026 YunZhai · 一方云斋，尽藏万象模型</p>
+                        <p>S3 私有存储 · 模型与数据集管理 · CLI / API</p>
+                    </footer>
+                </main>
+            </div><!-- 轻提示 --><!---->
+        </div>
+    </div>
+    <div id="teleports"></div>
+    <script type="application/json" data-nuxt-logs="nuxt-app">[[]]</script>
+    <script>window.__NUXT__ = {}; window.__NUXT__.config = { public: {}, app: { baseURL: "/", buildId: "dev", buildAssetsDir: "/_nuxt/", cdnURL: "" } }</script>
+    <script type="module" src="/__devtools/embedded.js"></script>
+    <script type="application/json" data-nuxt-data="nuxt-app" data-ssr="true"
+        id="__NUXT_DATA__">[{"serverRendered":1,"path":2},true,"\u002F"]</script>
+</body>
+
+</html>
