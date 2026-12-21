@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.runtime import resolve_public_endpoint
+from app.utils.runtime import resolve_public_endpoint
 
 
 def test_runtime_prefers_configured_public_endpoint() -> None:

@@ -43,7 +43,11 @@ def detect_lan_ip() -> str | None:
 
 def _endpoint(host: str, port: int | None, scheme: str) -> str:
     formatted_host = f"[{host}]" if ":" in host else host
-    if port is None or (scheme == "http" and port == 80) or (scheme == "https" and port == 443):
+    if (
+        port is None
+        or (scheme == "http" and port == 80)
+        or (scheme == "https" and port == 443)
+    ):
         return f"{scheme}://{formatted_host}"
     return f"{scheme}://{formatted_host}:{port}"
 
@@ -75,4 +79,3 @@ def resolve_public_endpoint(
 
     fallback_host = request_hostname or "127.0.0.1"
     return _endpoint(fallback_host, request_port, normalized_scheme)
-

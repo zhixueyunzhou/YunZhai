@@ -8,7 +8,7 @@ from boto3.s3.transfer import TransferConfig
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from app.config import Settings
+from app.core.config import Settings
 
 
 class ObjectStorage:
@@ -99,4 +99,3 @@ class ObjectStorage:
         if byte_range:
             kwargs["Range"] = byte_range
         return self._client.get_object(Bucket=self.bucket, Key=object_key, **kwargs)
-

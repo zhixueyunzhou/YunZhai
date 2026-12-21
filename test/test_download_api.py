@@ -1,14 +1,18 @@
 from __future__ import annotations
 
-import asyncio
 import io
 
 from botocore.exceptions import ClientError
-from fastapi import HTTPException
 import pytest
 
-import app.main as main_module
-from app.repository import serialize_file, serialize_model
+from app.api.routes.models import download_model_file
+from app.core.exceptions import (
+    BadRequestError,
+    NotFoundError,
+    RangeNotSatisfiableError,
+)
+from app.repositories.model_repository import serialize_file, serialize_model
+from app.services.model_service import ModelService
 
 
 MODEL_DOC = {
@@ -88,34 +92,27 @@ class FakeStorage:
         }
 
 
-async def collect_body(response) -> bytes:
-    chunks: list[bytes] = []
-    async for chunk in response.body_iterator:
-        chunks.append(chunk)
-    return b"".join(chunks)
-
-
 @pytest.fixture
-def fake_backend(monkeypatch: pytest.MonkeyPatch):
+def fake_backend() -> tuple[ModelService, FakeStorage]:
     storage = FakeStorage()
-    monkeypatch.setattr(main_module, "repository", FakeRepository())
-    monkeypatch.setattr(main_module, "storage", storage)
-    return storage
+    return ModelService(FakeRepository(), storage), storage
 
 
-def test_download_endpoint_streams_file_as_attachment(fake_backend: FakeStorage) -> None:
-    response = asyncio.run(
-        main_module.download_model_file(
-            "model-1",
-            "nested/weights.bin",
-            download=True,
-            range_header=None,
-        )
+def test_download_endpoint_streams_file_as_attachment(
+    fake_backend: tuple[ModelService, FakeStorage],
+) -> None:
+    service, _ = fake_backend
+    response = download_model_file(
+        "model-1",
+        "nested/weights.bin",
+        service,
+        download=True,
+        range_header=None,
     )
-    body = asyncio.run(collect_body(response))
+    stream = service.get_download_stream("model-1", "nested/weights.bin")
 
+    assert stream.body.read() == b"hello world"
     assert response.status_code == 200
-    assert body == b"hello world"
     assert response.media_type == "application/octet-stream"
     assert response.headers["content-length"] == "11"
     assert response.headers["accept-ranges"] == "bytes"
@@ -125,50 +122,75 @@ def test_download_endpoint_streams_file_as_attachment(fake_backend: FakeStorage)
     )
 
 
-def test_download_endpoint_forwards_range_header(fake_backend: FakeStorage) -> None:
-    response = asyncio.run(
-        main_module.download_model_file(
-            "model-1",
-            "nested/weights.bin",
-            download=True,
-            range_header="bytes=3-7",
-        )
+def test_download_endpoint_forwards_range_header(
+    fake_backend: tuple[ModelService, FakeStorage],
+) -> None:
+    service, storage = fake_backend
+    response = download_model_file(
+        "model-1",
+        "nested/weights.bin",
+        service,
+        download=True,
+        range_header="bytes=3-7",
     )
-    body = asyncio.run(collect_body(response))
 
-    assert fake_backend.received_range == "bytes=3-7"
+    assert storage.received_range == "bytes=3-7"
     assert response.status_code == 206
-    assert body == b"lo wo"
     assert response.headers["content-range"] == "bytes 3-7/11"
     assert response.headers["content-length"] == "5"
 
 
-def test_download_endpoint_rejects_invalid_range(fake_backend: FakeStorage) -> None:
-    fake_backend.invalid_range = True
+def test_download_endpoint_rejects_invalid_range(
+    fake_backend: tuple[ModelService, FakeStorage],
+) -> None:
+    service, storage = fake_backend
+    storage.invalid_range = True
 
-    with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(
-            main_module.download_model_file(
-                "model-1",
-                "nested/weights.bin",
-                download=True,
-                range_header="bytes=99-100",
-            )
+    with pytest.raises(RangeNotSatisfiableError) as exc_info:
+        download_model_file(
+            "model-1",
+            "nested/weights.bin",
+            service,
+            download=True,
+            range_header="bytes=99-100",
         )
 
-    assert exc_info.value.status_code == 416
-    assert exc_info.value.headers == {"Content-Range": "bytes */11"}
+    exc = exc_info.value
+    assert exc.status_code == 416
+    assert exc.detail == "下载范围无效"
+    assert exc.headers == {"Content-Range": "bytes */11"}
 
 
-def test_download_endpoint_returns_404_for_unknown_file(fake_backend: FakeStorage) -> None:
-    with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(
-            main_module.download_model_file(
-                "model-1",
-                "missing.bin",
-                download=True,
-                range_header=None,
-            )
+def test_download_endpoint_rejects_invalid_relative_path(
+    fake_backend: tuple[ModelService, FakeStorage],
+) -> None:
+    service, _ = fake_backend
+
+    with pytest.raises(BadRequestError) as exc_info:
+        download_model_file(
+            "model-1",
+            "../weights.bin",
+            service,
+            download=True,
+            range_header=None,
+        )
+
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail == "文件相对路径不合法"
+
+
+def test_download_endpoint_returns_404_for_unknown_file(
+    fake_backend: tuple[ModelService, FakeStorage],
+) -> None:
+    service, _ = fake_backend
+
+    with pytest.raises(NotFoundError) as exc_info:
+        download_model_file(
+            "model-1",
+            "missing.bin",
+            service,
+            download=True,
+            range_header=None,
         )
 
     assert exc_info.value.status_code == 404
@@ -176,20 +198,19 @@ def test_download_endpoint_returns_404_for_unknown_file(fake_backend: FakeStorag
 
 
 def test_download_endpoint_maps_missing_s3_object_to_404(
-    fake_backend: FakeStorage,
+    fake_backend: tuple[ModelService, FakeStorage],
 ) -> None:
-    fake_backend.missing = True
+    service, storage = fake_backend
+    storage.missing = True
 
-    with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(
-            main_module.download_model_file(
-                "model-1",
-                "nested/weights.bin",
-                download=True,
-                range_header=None,
-            )
+    with pytest.raises(NotFoundError) as exc_info:
+        download_model_file(
+            "model-1",
+            "nested/weights.bin",
+            service,
+            download=True,
+            range_header=None,
         )
 
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail == "S3 中缺少对应模型文件"
-

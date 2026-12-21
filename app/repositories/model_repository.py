@@ -7,7 +7,7 @@ from uuid import uuid4
 from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
 from pymongo.collection import Collection
 
-from app.config import Settings
+from app.core.config import Settings
 
 
 def _utcnow() -> datetime:
@@ -190,4 +190,3 @@ class ModelRepository:
             return_document=ReturnDocument.AFTER,
         )
         return serialize_model(document) if document else None
-

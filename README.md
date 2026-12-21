@@ -72,8 +72,16 @@ yunzhai list
 服务端配置只保存在 `.env`。在 `/settings` 保存后会先验证新的 MongoDB 和 RustFS
 连接，再更新 `.env`；点击“保存并重启”后服务会重新加载配置。
 
-前端源码按职责拆分：
+项目结构按职责拆分：
 
+- `app/main.py`：FastAPI 应用工厂、中间件与路由装配
+- `app/api/`：API 路由、依赖注入与统一异常处理
+- `app/schemas/`：请求和响应的 Pydantic 模型
+- `app/services/`：模型、配置和系统重启业务编排
+- `app/repositories/`：MongoDB 数据访问
+- `app/storage/`：RustFS/S3 对象存储访问
+- `app/core/`：环境配置、生命周期与领域异常
+- `app/utils/`：文件路径、下载头和运行地址工具
 - `ui/src/views/`：独立路由页面
 - `ui/src/components/`：布局与可复用组件
 - `ui/src/composables/useYunzhai.ts`：跨页面共享的模型与健康状态
