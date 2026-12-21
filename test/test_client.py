@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 import httpx
@@ -127,16 +128,49 @@ def test_client_resumes_partial_download_with_range(tmp_path: Path) -> None:
     assert not partial.exists()
 
 
-def test_client_uploads_file_with_relative_path(tmp_path: Path) -> None:
+def test_client_uploads_small_file_directly_to_rustfs(tmp_path: Path) -> None:
     source = tmp_path / "model.txt"
     source.write_bytes(b"model-content")
     captured_body = b""
+    captured_content_type: str | None = None
+    completed_parts: list[dict[str, Any]] | None = None
     progress: list[tuple[int, int | None]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        nonlocal captured_body
-        if request.method == "POST" and request.url.path == "/api/models/model-2/files":
+        nonlocal captured_body, captured_content_type, completed_parts
+        if (
+            request.method == "POST"
+            and request.url.path == "/api/models/model-2/file-uploads"
+        ):
+            assert json.loads(request.read()) == {
+                "relative_path": "nested/model.txt",
+                "size_bytes": 13,
+                "content_type": "text/plain",
+            }
+            return httpx.Response(
+                200,
+                json={
+                    "upload_token": "upload-token-1",
+                    "mode": "single",
+                    "relative_path": "nested/model.txt",
+                    "object_key": "models/model-2/nested/model.txt",
+                    "size_bytes": 13,
+                    "content_type": "text/plain",
+                    "url": "http://rustfs.test/yunzhai/models/model-2/nested/model.txt?signature=1",
+                    "parts": [],
+                    "expires_in": 21600,
+                },
+            )
+        if request.method == "PUT" and request.url.host == "rustfs.test":
             captured_body = request.read()
+            captured_content_type = request.headers.get("content-type")
+            return httpx.Response(200, headers={"etag": "\"direct-etag\""})
+        if (
+            request.method == "POST"
+            and request.url.path
+            == "/api/models/model-2/file-uploads/upload-token-1/complete"
+        ):
+            completed_parts = json.loads(request.read())["parts"]
             return httpx.Response(
                 200,
                 json={
@@ -144,7 +178,7 @@ def test_client_uploads_file_with_relative_path(tmp_path: Path) -> None:
                     "relative_path": "nested/model.txt",
                     "object_key": "models/model-2/nested/model.txt",
                     "size_bytes": 13,
-                    "etag": "\"etag\"",
+                    "etag": "\"direct-etag\"",
                     "model": model_payload(model_id="model-2", name="created-model"),
                 },
             )
@@ -163,9 +197,164 @@ def test_client_uploads_file_with_relative_path(tmp_path: Path) -> None:
 
     assert model is not None
     assert model.id == "model-2"
-    assert b"nested/model.txt" in captured_body
-    assert b"model-content" in captured_body
+    assert captured_body == b"model-content"
+    assert captured_content_type == "text/plain"
+    assert completed_parts == []
     assert progress[-1] == (13, 13)
+
+
+def test_client_uploads_large_file_with_presigned_multipart_parts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("YUNZHAI_UPLOAD_CONCURRENCY", "2")
+    source = tmp_path / "weights.bin"
+    source.write_bytes(b"0123456789")
+    uploaded_parts: dict[str, bytes] = {}
+    uploaded_lengths: dict[str, str | None] = {}
+    completed_parts: list[dict[str, Any]] | None = None
+    progress: list[tuple[int, int | None]] = []
+    lock = Lock()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal completed_parts
+        if (
+            request.method == "POST"
+            and request.url.path == "/api/models/model-2/file-uploads"
+        ):
+            return httpx.Response(
+                200,
+                json={
+                    "upload_token": "upload-token-2",
+                    "mode": "multipart",
+                    "relative_path": "weights.bin",
+                    "object_key": "models/model-2/weights.bin",
+                    "size_bytes": 10,
+                    "content_type": "application/octet-stream",
+                    "url": None,
+                    "parts": [
+                        {
+                            "part_number": 1,
+                            "size_bytes": 6,
+                            "url": "http://rustfs.test/upload/part-1?signature=1",
+                        },
+                        {
+                            "part_number": 2,
+                            "size_bytes": 4,
+                            "url": "http://rustfs.test/upload/part-2?signature=2",
+                        },
+                    ],
+                    "expires_in": 21600,
+                },
+            )
+        if request.method == "PUT" and request.url.host == "rustfs.test":
+            body = request.read()
+            with lock:
+                uploaded_parts[request.url.path] = body
+                uploaded_lengths[request.url.path] = request.headers.get(
+                    "content-length"
+                )
+            return httpx.Response(
+                200,
+                headers={"etag": f"\"etag-{request.url.path.rsplit('-', 1)[-1]}\""},
+            )
+        if (
+            request.method == "POST"
+            and request.url.path
+            == "/api/models/model-2/file-uploads/upload-token-2/complete"
+        ):
+            completed_parts = json.loads(request.read())["parts"]
+            return httpx.Response(
+                200,
+                json={
+                    "model_id": "model-2",
+                    "relative_path": "weights.bin",
+                    "object_key": "models/model-2/weights.bin",
+                    "size_bytes": 10,
+                    "etag": "\"final-etag\"",
+                    "model": model_payload(model_id="model-2", name="created-model"),
+                },
+            )
+        return httpx.Response(404, json={"detail": "not found"})
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        model = client.upload_file(
+            "model-2",
+            source,
+            "weights.bin",
+            on_progress=lambda current, total: progress.append((current, total)),
+        )
+
+    assert model is not None
+    assert uploaded_parts == {
+        "/upload/part-1": b"012345",
+        "/upload/part-2": b"6789",
+    }
+    assert uploaded_lengths == {
+        "/upload/part-1": "6",
+        "/upload/part-2": "4",
+    }
+    assert completed_parts == [
+        {"part_number": 1, "etag": "\"etag-1\""},
+        {"part_number": 2, "etag": "\"etag-2\""},
+    ]
+    assert progress[-1] == (10, 10)
+
+
+def test_client_aborts_multipart_upload_after_rustfs_error(tmp_path: Path) -> None:
+    source = tmp_path / "weights.bin"
+    source.write_bytes(b"abc")
+    aborted = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal aborted
+        if (
+            request.method == "POST"
+            and request.url.path == "/api/models/model-2/file-uploads"
+        ):
+            return httpx.Response(
+                200,
+                json={
+                    "upload_token": "upload-token-fail",
+                    "mode": "multipart",
+                    "relative_path": "weights.bin",
+                    "object_key": "models/model-2/weights.bin",
+                    "size_bytes": 3,
+                    "content_type": "application/octet-stream",
+                    "url": None,
+                    "parts": [
+                        {
+                            "part_number": 1,
+                            "size_bytes": 3,
+                            "url": "http://rustfs.test/upload/part-1",
+                        }
+                    ],
+                    "expires_in": 21600,
+                },
+            )
+        if request.method == "PUT" and request.url.host == "rustfs.test":
+            request.read()
+            return httpx.Response(500, text="<Error>storage failed</Error>")
+        if (
+            request.method == "DELETE"
+            and request.url.path
+            == "/api/models/model-2/file-uploads/upload-token-fail"
+        ):
+            aborted = True
+            return httpx.Response(204)
+        return httpx.Response(404, json={"detail": "not found"})
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(YunZhaiError, match="RustFS 上传失败"):
+            client.upload_file("model-2", source, "weights.bin")
+
+    assert aborted is True
 
 
 def test_client_rejects_ambiguous_model_name() -> None:

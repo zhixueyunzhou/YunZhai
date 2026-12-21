@@ -5,6 +5,7 @@ import mimetypes
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import BinaryIO
+from uuid import uuid4
 
 from botocore.exceptions import BotoCoreError, ClientError
 from pymongo.errors import DuplicateKeyError, PyMongoError
@@ -19,15 +20,21 @@ from app.core.exceptions import (
 )
 from app.repositories.model_repository import ModelRepository
 from app.schemas.model import (
+    CompleteFileUploadRequest,
     CreateModelRequest,
+    DeleteModelRequest,
+    DeleteModelResponse,
     ModelDetailsResponse,
     ModelFileResponse,
     ModelListResponse,
     ModelResponse,
+    StartFileUploadPartResponse,
+    StartFileUploadRequest,
+    StartFileUploadResponse,
     UpdateModelRequest,
     UploadModelFileResponse,
 )
-from app.storage.object_storage import ObjectStorage
+from app.storage.object_storage import PRESIGN_EXPIRES_SECONDS, ObjectStorage
 from app.utils.files import normalize_relative_path, stream_size
 from app.utils.model_identity import repo_id_key
 
@@ -276,6 +283,301 @@ class ModelService:
                 if updated_model
                 else None
             ),
+        )
+
+    @staticmethod
+    def _storage_error_details(exc: ClientError) -> tuple[int | None, str]:
+        status_code = exc.response.get("ResponseMetadata", {}).get(
+            "HTTPStatusCode"
+        )
+        error_code = str(exc.response.get("Error", {}).get("Code", ""))
+        return status_code, error_code
+
+    @classmethod
+    def _is_missing_s3_resource(cls, exc: ClientError) -> bool:
+        status_code, error_code = cls._storage_error_details(exc)
+        return status_code == 404 or error_code in {
+            "404",
+            "NoSuchKey",
+            "NotFound",
+            "NoSuchUpload",
+        }
+
+    def start_file_upload(
+        self,
+        model_id: str,
+        payload: StartFileUploadRequest,
+    ) -> StartFileUploadResponse:
+        normalized_path = self._normalize_path(payload.relative_path)
+        resolved_content_type = (
+            (payload.content_type or "").strip()
+            or mimetypes.guess_type(normalized_path)[0]
+            or "application/octet-stream"
+        )
+
+        try:
+            model = self._repository.get_model(model_id)
+        except PyMongoError as exc:
+            raise self._mongo_unavailable(exc) from exc
+
+        if not model:
+            raise NotFoundError("模型不存在")
+
+        object_key = f"{model['prefix']}/{normalized_path}"
+        try:
+            upload = self._storage.create_direct_upload(
+                object_key,
+                resolved_content_type,
+                payload.size_bytes,
+            )
+        except ValueError as exc:
+            raise BadRequestError(str(exc)) from exc
+        except (BotoCoreError, ClientError) as exc:
+            raise self._storage_unavailable(exc) from exc
+
+        upload_token = uuid4().hex
+        try:
+            self._repository.create_upload_session(
+                upload_token=upload_token,
+                model_id=model_id,
+                relative_path=normalized_path,
+                object_key=object_key,
+                size_bytes=payload.size_bytes,
+                content_type=resolved_content_type,
+                mode=upload.mode,
+                s3_upload_id=upload.s3_upload_id,
+                part_size=upload.part_size,
+                part_count=len(upload.parts),
+            )
+        except PyMongoError as exc:
+            if upload.mode == "multipart" and upload.s3_upload_id:
+                try:
+                    self._storage.abort_multipart_upload(
+                        object_key,
+                        upload.s3_upload_id,
+                    )
+                except (BotoCoreError, ClientError):
+                    pass
+            raise self._mongo_unavailable(exc) from exc
+
+        return StartFileUploadResponse(
+            upload_token=upload_token,
+            mode=upload.mode,
+            relative_path=normalized_path,
+            object_key=object_key,
+            size_bytes=payload.size_bytes,
+            content_type=resolved_content_type,
+            url=upload.url,
+            parts=[
+                StartFileUploadPartResponse(
+                    part_number=part.part_number,
+                    size_bytes=part.size_bytes,
+                    url=part.url,
+                )
+                for part in upload.parts
+            ],
+            expires_in=PRESIGN_EXPIRES_SECONDS,
+        )
+
+    def complete_file_upload(
+        self,
+        model_id: str,
+        upload_token: str,
+        payload: CompleteFileUploadRequest,
+    ) -> UploadModelFileResponse:
+        try:
+            session = self._repository.get_upload_session(
+                upload_token,
+                model_id,
+            )
+        except PyMongoError as exc:
+            raise self._mongo_unavailable(exc) from exc
+
+        if not session:
+            raise NotFoundError("上传会话不存在或已失效")
+
+        mode = str(session["mode"])
+        object_key = str(session["object_key"])
+        relative_path = str(session["relative_path"])
+        expected_size = int(session["size_bytes"])
+        content_type = str(session["content_type"])
+        expected_part_count = int(session["part_count"])
+
+        if mode == "single":
+            if payload.parts:
+                raise BadRequestError("单次上传不需要提交分片信息")
+        elif mode == "multipart":
+            if len(payload.parts) != expected_part_count:
+                raise BadRequestError(
+                    f"分片数量不完整：需要 {expected_part_count} 个，收到 {len(payload.parts)} 个"
+                )
+            ordered_parts = sorted(
+                payload.parts,
+                key=lambda part: part.part_number,
+            )
+            part_numbers = [part.part_number for part in ordered_parts]
+            if part_numbers != list(range(1, expected_part_count + 1)):
+                raise BadRequestError("分片编号不完整或存在重复")
+            upload_id = str(session.get("s3_upload_id") or "")
+            if not upload_id:
+                raise BadRequestError("上传会话缺少分片上传标识")
+
+            try:
+                self._storage.complete_direct_upload(
+                    object_key,
+                    upload_id,
+                    [
+                        (part.part_number, part.etag)
+                        for part in ordered_parts
+                    ],
+                )
+            except ClientError as exc:
+                _, error_code = self._storage_error_details(exc)
+                if error_code in {
+                    "InvalidPart",
+                    "InvalidPartOrder",
+                    "EntityTooSmall",
+                    "MalformedXML",
+                    "InvalidXML",
+                }:
+                    raise BadRequestError(
+                        "RustFS 分片校验失败，请重新上传该文件"
+                    ) from exc
+                if not self._is_missing_s3_resource(exc):
+                    raise self._storage_unavailable(exc) from exc
+            except BotoCoreError as exc:
+                raise self._storage_unavailable(exc) from exc
+        else:
+            raise BadRequestError("不支持的上传模式")
+
+        try:
+            head = self._storage.head_object(object_key)
+        except ClientError as exc:
+            if self._is_missing_s3_resource(exc):
+                raise BadRequestError("RustFS 中未找到已上传文件") from exc
+            raise self._storage_unavailable(exc) from exc
+        except BotoCoreError as exc:
+            raise self._storage_unavailable(exc) from exc
+
+        raw_actual_size = head.get("ContentLength")
+        if raw_actual_size is None:
+            try:
+                self._storage.delete_object(object_key)
+            except (BotoCoreError, ClientError):
+                pass
+            raise BadRequestError("RustFS 未返回已上传文件大小")
+
+        actual_size = int(raw_actual_size)
+        if actual_size != expected_size:
+            try:
+                self._storage.delete_object(object_key)
+            except (BotoCoreError, ClientError):
+                pass
+            raise BadRequestError(
+                f"上传文件大小不一致：声明 {expected_size} 字节，实际 {actual_size} 字节"
+            )
+
+        etag = (
+            str(head["ETag"])
+            if head.get("ETag") is not None
+            else None
+        )
+        try:
+            updated_model = self._repository.record_file(
+                model_id,
+                relative_path,
+                object_key,
+                actual_size,
+                content_type,
+                etag,
+            )
+        except PyMongoError as exc:
+            raise self._mongo_unavailable(exc) from exc
+
+        if not updated_model:
+            try:
+                self._storage.delete_object(object_key)
+            except (BotoCoreError, ClientError):
+                pass
+            raise NotFoundError("模型不存在")
+
+        try:
+            self._repository.delete_upload_session(upload_token, model_id)
+        except PyMongoError as exc:
+            logger.warning("清理上传会话失败", exc_info=exc)
+
+        return UploadModelFileResponse(
+            model_id=model_id,
+            relative_path=relative_path,
+            object_key=object_key,
+            size_bytes=actual_size,
+            etag=etag,
+            model=ModelResponse.model_validate(updated_model),
+        )
+
+    def abort_file_upload(self, model_id: str, upload_token: str) -> None:
+        try:
+            session = self._repository.get_upload_session(
+                upload_token,
+                model_id,
+            )
+        except PyMongoError as exc:
+            raise self._mongo_unavailable(exc) from exc
+
+        if not session:
+            return
+
+        if session["mode"] == "multipart" and session.get("s3_upload_id"):
+            try:
+                self._storage.abort_multipart_upload(
+                    str(session["object_key"]),
+                    str(session["s3_upload_id"]),
+                )
+            except ClientError as exc:
+                if not self._is_missing_s3_resource(exc):
+                    raise self._storage_unavailable(exc) from exc
+            except BotoCoreError as exc:
+                raise self._storage_unavailable(exc) from exc
+
+        try:
+            self._repository.delete_upload_session(upload_token, model_id)
+        except PyMongoError as exc:
+            raise self._mongo_unavailable(exc) from exc
+
+    def delete_model(
+        self,
+        model_id: str,
+        payload: DeleteModelRequest,
+    ) -> DeleteModelResponse:
+        try:
+            model = self._repository.get_model(model_id)
+        except PyMongoError as exc:
+            raise self._mongo_unavailable(exc) from exc
+
+        if not model:
+            raise NotFoundError("模型不存在")
+        if repo_id_key(payload.confirm_name) != repo_id_key(str(model["name"])):
+            raise BadRequestError(
+                f"确认信息不匹配，请输入完整仓库 ID：{model['name']}"
+            )
+
+        try:
+            deleted_objects = self._storage.delete_prefix(str(model["prefix"]))
+        except (BotoCoreError, ClientError) as exc:
+            raise self._storage_unavailable(exc) from exc
+
+        try:
+            deleted = self._repository.delete_model(model_id)
+        except PyMongoError as exc:
+            raise self._mongo_unavailable(exc) from exc
+
+        if not deleted:
+            raise NotFoundError("模型不存在")
+
+        return DeleteModelResponse(
+            id=model_id,
+            name=str(model["name"]),
+            deleted_objects=deleted_objects,
         )
 
     def complete_model(self, model_id: str) -> ModelResponse:

@@ -35,7 +35,7 @@
 
 ```bash
 yunzhai upload ./Qwen/Qwen3.5-0.8B --endpoint http://192.168.31.241:8000
-yunzhai download Qwen/Qwen3.5-0.8B ./models/Qwen3.5-0.8B --endpoint http://192.168.31.241:8000
+yunzhai download Qwen/Qwen3.5-0.8B ./Qwen/Qwen3.5-0.8B --endpoint http://192.168.31.241:8000
 ```
 
 常用命令：
@@ -56,6 +56,9 @@ yunzhai status
 
 `upload` 有别名 `push`，`download` 有别名 `pull`，`list` 有别名 `ls`。下载会保留模型内部的相对目录；中断后再次执行相同命令，会从 `.part` 临时文件断点续传。
 在交互式终端中，上传和下载都会显示逐文件进度条；如需隐藏，可追加 `--no-progress`。
+上传时 CLI 会向 API 申请预签名地址，然后直接写入 RustFS：不超过 64 MB 的文件使用单次 PUT，大文件使用 64 MB 分片并发上传，默认并发数为 4，可通过 `YUNZHAI_UPLOAD_CONCURRENCY` 调整。因此进度条反映的是 CLI 到 RustFS 的真实传输进度，文件也不会先落到 API 服务器临时磁盘。
+
+预签名地址使用服务端 `.env` 中的 `S3_ENDPOINT_URL` 生成，因此该地址必须能被执行 `yunzhai upload` 的电脑直接访问。
 
 也可以通过环境变量设置默认服务地址：
 
@@ -70,7 +73,7 @@ yunzhai list
 | --- | --- | --- |
 | `/` | 工作台 | 模型、文件、存储和任务概览 |
 | `/models` | 模型仓库 | 以卡片展示模型仓库，支持状态筛选与搜索 |
-| `/models/:modelId` | 模型详情 | README 预览、仓库元信息、文件列表与右侧下载命令 |
+| `/models/:modelId` | 模型详情 | README 预览、仓库元信息、文件列表、右侧下载命令与安全删除入口 |
 | `/storage` | 存储管理 | RustFS 连接、存储桶与对象布局 |
 | `/tasks` | 上传任务 | CLI 上传结果与任务状态 |
 | `/access` | 访问凭证 | 后续凭证与 Token 管理入口 |
@@ -78,6 +81,9 @@ yunzhai list
 
 服务端配置只保存在 `.env`。在 `/settings` 保存后会先验证新的 MongoDB 和 RustFS
 连接，再更新 `.env`；点击“保存并重启”后服务会重新加载配置。
+
+删除模型时，前端会强制等待 5 秒并要求再次输入完整仓库 ID；后端校验确认信息后，
+会同时清理该模型的 MongoDB 记录和 RustFS 中 `models/<model_id>/` 前缀下的全部对象。
 
 项目结构按职责拆分：
 

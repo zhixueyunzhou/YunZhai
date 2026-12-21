@@ -46,7 +46,7 @@ yunzhai info Qwen/Qwen3.5-0.8B --endpoint http://192.168.31.241:8000
 下载模型到本地目录：
 
 ```bash
-yunzhai download Qwen/Qwen3.5-0.8B ./models/Qwen3.5-0.8B --endpoint http://192.168.31.241:8000
+yunzhai download Qwen/Qwen3.5-0.8B ./Qwen/Qwen3.5-0.8B --endpoint http://192.168.31.241:8000
 ```
 
 下载和查看详情直接使用唯一的仓库 ID，不需要内部随机 ID。
@@ -55,7 +55,7 @@ yunzhai download Qwen/Qwen3.5-0.8B ./models/Qwen3.5-0.8B --endpoint http://192.1
 
 | 命令 | 别名 | 说明 |
 | --- | --- | --- |
-| `yunzhai upload FOLDER` | `push` | 递归上传本地模型目录，显示进度条，支持 `--repo-id` 和 `--no-progress` |
+| `yunzhai upload FOLDER` | `push` | 递归上传本地模型目录，大文件分片直传 RustFS，支持 `--repo-id` 和 `--no-progress` |
 | `yunzhai download MODEL [DESTINATION]` | `pull` | 下载模型，保留目录结构并支持断点续传 |
 | `yunzhai list` | `ls` | 列出模型，支持 `--search`、`--status`、`--json` |
 | `yunzhai info MODEL` | | 查看模型详情和文件列表 |
@@ -71,6 +71,7 @@ yunzhai download Qwen/Qwen3.5-0.8B ./models/Qwen3.5-0.8B --endpoint http://192.1
 | `YUNZHAI_ENDPOINT` | `http://127.0.0.1:8000` | 云斋服务地址 |
 | `YUNZHAI_TOKEN` | | 可选的 Bearer Token |
 | `YUNZHAI_TIMEOUT` | `300` | 请求超时时间，单位为秒 |
+| `YUNZHAI_UPLOAD_CONCURRENCY` | `4` | 大文件分片上传并发数，范围 1～16 |
 
 设置服务地址后，可以省略每个命令中的 `--endpoint`：
 
@@ -83,6 +84,19 @@ yunzhai list
 
 下载时会保留模型内部的相对目录。传输中断后，再次执行相同命令会从 `.part`
 临时文件继续下载，完成后自动重命名为目标文件。
+
+## 上传行为
+
+上传前 CLI 会向云斋 API 申请预签名地址，然后直接连接 RustFS：
+
+- 64 MB 以内的文件使用预签名单次 PUT。
+- 更大的文件按 64 MB 分片并发上传，默认并发数为 4，可通过
+  `YUNZHAI_UPLOAD_CONCURRENCY` 调整。
+- API 在收到全部分片后完成 multipart upload、校验最终大小并登记文件元数据。
+
+进度条统计的是 CLI 直接写入 RustFS 的字节数。执行上传的电脑需要能够直接访问
+服务端 `S3_ENDPOINT_URL` 对应的 RustFS 地址；该地址只在预签名时使用，不会暴露
+S3 密钥。
 
 ## 项目地址
 

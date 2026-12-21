@@ -3,8 +3,10 @@ from __future__ import annotations
 import mimetypes
 import os
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from typing import Any
 from urllib.parse import quote
 
@@ -16,25 +18,54 @@ DEFAULT_ENDPOINT = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT = 300.0
 
 
-class _ProgressFile:
+class _ProgressReader:
     def __init__(
         self,
         handle: Any,
-        total: int | None,
-        on_progress: Callable[[int, int | None], None],
+        *,
+        start: int = 0,
+        length: int,
+        on_chunk: Callable[[int], None] | None = None,
     ) -> None:
         self._handle = handle
-        self._total = total
-        self._on_progress = on_progress
+        self._start = start
+        self._length = max(0, length)
+        self._position = 0
+        self._on_chunk = on_chunk
 
     def read(self, size: int = -1) -> bytes:
+        remaining = self._length - self._position
+        if remaining <= 0:
+            return b""
+        if size < 0 or size > remaining:
+            size = remaining
+
+        self._handle.seek(self._start + self._position)
         chunk = self._handle.read(size)
         if chunk:
-            self._on_progress(int(self._handle.tell()), self._total)
+            self._position += len(chunk)
+            if self._on_chunk is not None:
+                self._on_chunk(len(chunk))
         return chunk
 
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._handle, name)
+    def tell(self) -> int:
+        return self._position
+
+    def seek(self, offset: int, whence: int = os.SEEK_SET) -> int:
+        if whence == os.SEEK_SET:
+            position = offset
+        elif whence == os.SEEK_CUR:
+            position = self._position + offset
+        elif whence == os.SEEK_END:
+            position = self._length + offset
+        else:
+            raise ValueError(f"unsupported seek mode: {whence}")
+        self._position = max(0, min(position, self._length))
+        return self._position
+
+    def __iter__(self):
+        while chunk := self.read(64 * 1024):
+            yield chunk
 
 
 class YunZhaiError(RuntimeError):
@@ -101,6 +132,58 @@ class ModelDetails:
     files: tuple[ModelFile, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class UploadPartGrant:
+    part_number: int
+    size_bytes: int
+    url: str
+
+    @classmethod
+    def from_payload(cls, payload: dict[str, Any]) -> UploadPartGrant:
+        return cls(
+            part_number=int(payload.get("part_number") or 0),
+            size_bytes=int(payload.get("size_bytes") or 0),
+            url=str(payload.get("url") or ""),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class FileUploadGrant:
+    upload_token: str
+    mode: str
+    relative_path: str
+    object_key: str
+    size_bytes: int
+    content_type: str
+    url: str | None
+    parts: tuple[UploadPartGrant, ...]
+
+    @classmethod
+    def from_payload(cls, payload: dict[str, Any]) -> FileUploadGrant:
+        raw_parts = payload.get("parts")
+        parts = (
+            tuple(
+                UploadPartGrant.from_payload(item)
+                for item in raw_parts
+                if isinstance(item, dict)
+            )
+            if isinstance(raw_parts, list)
+            else ()
+        )
+        return cls(
+            upload_token=str(payload.get("upload_token") or ""),
+            mode=str(payload.get("mode") or ""),
+            relative_path=str(payload.get("relative_path") or ""),
+            object_key=str(payload.get("object_key") or ""),
+            size_bytes=int(payload.get("size_bytes") or 0),
+            content_type=str(
+                payload.get("content_type") or "application/octet-stream"
+            ),
+            url=str(payload["url"]) if payload.get("url") else None,
+            parts=parts,
+        )
+
+
 class YunZhaiClient:
     def __init__(
         self,
@@ -116,6 +199,7 @@ class YunZhaiClient:
 
         self.endpoint = resolved_endpoint.rstrip("/")
         self.timeout = timeout if timeout is not None else self._timeout_from_env()
+        self.upload_concurrency = self._upload_concurrency_from_env()
 
         headers: dict[str, str] = {"User-Agent": "yunzhai-cli"}
         token = os.getenv("YUNZHAI_TOKEN", "").strip()
@@ -126,6 +210,12 @@ class YunZhaiClient:
             base_url=self.endpoint,
             timeout=httpx.Timeout(self.timeout, connect=10.0),
             headers=headers,
+            transport=transport,
+            follow_redirects=True,
+        )
+        self._upload_client = httpx.Client(
+            timeout=httpx.Timeout(self.timeout, connect=10.0),
+            headers={"User-Agent": "yunzhai-cli"},
             transport=transport,
             follow_redirects=True,
         )
@@ -143,6 +233,17 @@ class YunZhaiClient:
             raise YunZhaiError("YUNZHAI_TIMEOUT 必须大于 0")
         return timeout
 
+    @staticmethod
+    def _upload_concurrency_from_env() -> int:
+        raw_value = os.getenv("YUNZHAI_UPLOAD_CONCURRENCY", "4").strip()
+        try:
+            concurrency = int(raw_value)
+        except ValueError as exc:
+            raise YunZhaiError("YUNZHAI_UPLOAD_CONCURRENCY 必须是整数") from exc
+        if not 1 <= concurrency <= 16:
+            raise YunZhaiError("YUNZHAI_UPLOAD_CONCURRENCY 必须在 1 到 16 之间")
+        return concurrency
+
     def __enter__(self) -> YunZhaiClient:
         return self
 
@@ -150,7 +251,10 @@ class YunZhaiClient:
         self.close()
 
     def close(self) -> None:
-        self._client.close()
+        try:
+            self._client.close()
+        finally:
+            self._upload_client.close()
 
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         try:
@@ -198,6 +302,33 @@ class YunZhaiClient:
         if not isinstance(payload, dict):
             raise YunZhaiError("云斋服务返回的数据格式不正确")
         return payload
+
+    def _upload_request(
+        self,
+        method: str,
+        url: str,
+        **kwargs: Any,
+    ) -> httpx.Response:
+        try:
+            response = self._upload_client.request(method, url, **kwargs)
+        except httpx.HTTPError as exc:
+            raise YunZhaiError(f"无法直传 RustFS：{exc}") from exc
+
+        if response.is_success:
+            return response
+
+        detail = response.text.strip()
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        if isinstance(payload, dict):
+            detail = self._response_detail(response)
+        detail = detail[:500]
+        suffix = f"：{detail}" if detail else ""
+        raise YunZhaiError(
+            f"RustFS 上传失败（HTTP {response.status_code}）{suffix}"
+        )
 
     def status(self) -> dict[str, Any]:
         return self._request_json("GET", "/api/health")
@@ -282,6 +413,16 @@ class YunZhaiClient:
         )
         return ModelInfo.from_payload(payload)
 
+    def _abort_file_upload(self, model_id: str, upload_token: str) -> None:
+        response = self._request(
+            "DELETE",
+            (
+                f"/api/models/{quote(model_id, safe='')}/file-uploads/"
+                f"{quote(upload_token, safe='')}"
+            ),
+        )
+        self._ensure_success(response)
+
     def upload_file(
         self,
         model_id: str,
@@ -295,25 +436,163 @@ class YunZhaiClient:
 
         try:
             total_bytes = path.stat().st_size
-            with path.open("rb") as handle:
-                file_object: Any = (
-                    _ProgressFile(handle, total_bytes, on_progress)
-                    if on_progress is not None
-                    else handle
-                )
-                payload = self._request_json(
-                    "POST",
-                    f"/api/models/{quote(model_id, safe='')}/files",
-                    data={"relative_path": relative_path},
-                    files={"file": (path.name, file_object, content_type)},
-                )
         except OSError as exc:
             raise YunZhaiError(f"无法读取本地文件 {path}：{exc}") from exc
 
-        model_payload = payload.get("model")
+        grant_payload = self._request_json(
+            "POST",
+            f"/api/models/{quote(model_id, safe='')}/file-uploads",
+            json={
+                "relative_path": relative_path,
+                "size_bytes": total_bytes,
+                "content_type": content_type,
+            },
+        )
+        grant = FileUploadGrant.from_payload(grant_payload)
+        if not grant.upload_token:
+            raise YunZhaiError("云斋服务未返回上传会话标识")
+        if grant.size_bytes != total_bytes:
+            try:
+                self._abort_file_upload(model_id, grant.upload_token)
+            except YunZhaiError:
+                pass
+            raise YunZhaiError(
+                f"服务端记录的文件大小不一致：本地 {total_bytes}，服务端 {grant.size_bytes}"
+            )
+
+        completed_payload: dict[str, Any]
+        try:
+            if grant.mode == "single":
+                if not grant.url:
+                    raise YunZhaiError("云斋服务未返回上传地址")
+                uploaded_bytes = 0
+                progress_lock = Lock()
+
+                def on_chunk(amount: int) -> None:
+                    nonlocal uploaded_bytes
+                    with progress_lock:
+                        uploaded_bytes += amount
+                        if on_progress is not None:
+                            on_progress(min(uploaded_bytes, total_bytes), total_bytes)
+
+                try:
+                    with path.open("rb") as handle:
+                        stream = _ProgressReader(
+                            handle,
+                            start=0,
+                            length=total_bytes,
+                            on_chunk=on_chunk,
+                        )
+                        self._upload_request(
+                            "PUT",
+                            grant.url,
+                            content=stream,
+                            headers={"Content-Type": grant.content_type},
+                        )
+                except OSError as exc:
+                    raise YunZhaiError(f"无法读取本地文件 {path}：{exc}") from exc
+                parts_payload: list[dict[str, Any]] = []
+            elif grant.mode == "multipart":
+                parts_payload = self._upload_multipart_parts(
+                    path,
+                    grant,
+                    on_progress,
+                )
+            else:
+                raise YunZhaiError(f"不支持的上传模式：{grant.mode}")
+
+            completed_payload = self._request_json(
+                "POST",
+                (
+                    f"/api/models/{quote(model_id, safe='')}/file-uploads/"
+                    f"{quote(grant.upload_token, safe='')}/complete"
+                ),
+                json={"parts": parts_payload},
+            )
+        except Exception:
+            try:
+                self._abort_file_upload(model_id, grant.upload_token)
+            except YunZhaiError:
+                pass
+            raise
+
+        model_payload = completed_payload.get("model")
         if isinstance(model_payload, dict):
             return ModelInfo.from_payload(model_payload)
         return None
+
+    def _upload_multipart_parts(
+        self,
+        path: Path,
+        grant: FileUploadGrant,
+        on_progress: Callable[[int, int | None], None] | None,
+    ) -> list[dict[str, Any]]:
+        if not grant.parts:
+            raise YunZhaiError("云斋服务未返回分片上传地址")
+
+        jobs: list[tuple[UploadPartGrant, int]] = []
+        offset = 0
+        for expected_number, part in enumerate(
+            sorted(grant.parts, key=lambda item: item.part_number),
+            start=1,
+        ):
+            if part.part_number != expected_number or part.size_bytes <= 0 or not part.url:
+                raise YunZhaiError("云斋服务返回了无效的分片上传信息")
+            jobs.append((part, offset))
+            offset += part.size_bytes
+
+        if offset != grant.size_bytes:
+            raise YunZhaiError("云斋服务返回的分片总大小与文件大小不一致")
+
+        progress_lock = Lock()
+        uploaded_bytes = 0
+
+        def on_chunk(amount: int) -> None:
+            nonlocal uploaded_bytes
+            with progress_lock:
+                uploaded_bytes += amount
+                if on_progress is not None:
+                    on_progress(
+                        min(uploaded_bytes, grant.size_bytes),
+                        grant.size_bytes,
+                    )
+
+        def upload_part(job: tuple[UploadPartGrant, int]) -> dict[str, Any]:
+            part, start = job
+            try:
+                with path.open("rb") as handle:
+                    stream = _ProgressReader(
+                        handle,
+                        start=start,
+                        length=part.size_bytes,
+                        on_chunk=on_chunk,
+                    )
+                    response = self._upload_request(
+                        "PUT",
+                        part.url,
+                        content=stream,
+                    )
+            except OSError as exc:
+                raise YunZhaiError(f"无法读取本地文件 {path}：{exc}") from exc
+
+            etag = response.headers.get("etag")
+            if not etag:
+                raise YunZhaiError(
+                    f"RustFS 未返回分片 {part.part_number} 的 ETag"
+                )
+            return {
+                "part_number": part.part_number,
+                "etag": etag,
+            }
+
+        worker_count = min(self.upload_concurrency, len(jobs))
+        if worker_count == 1:
+            results = [upload_part(job) for job in jobs]
+        else:
+            with ThreadPoolExecutor(max_workers=worker_count) as executor:
+                results = list(executor.map(upload_part, jobs))
+
+        return sorted(results, key=lambda item: item["part_number"])
 
     def complete_model(self, model_id: str) -> ModelInfo:
         payload = self._request_json(

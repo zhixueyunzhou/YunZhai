@@ -56,6 +56,7 @@ class ModelRepository:
         self._database = self._client[config.mongo_db]
         self._models: Collection[dict[str, Any]] = self._database["models"]
         self._files: Collection[dict[str, Any]] = self._database["model_files"]
+        self._uploads: Collection[dict[str, Any]] = self._database["upload_sessions"]
 
     def initialize(self) -> None:
         self._client.admin.command("ping")
@@ -72,6 +73,9 @@ class ModelRepository:
         self._files.create_index(
             [("model_id", ASCENDING), ("relative_path", ASCENDING)],
             unique=True,
+        )
+        self._uploads.create_index(
+            [("model_id", ASCENDING), ("created_at", DESCENDING)]
         )
 
     def ping(self) -> None:
@@ -189,6 +193,62 @@ class ModelRepository:
             return_document=ReturnDocument.AFTER,
         )
         return serialize_model(result) if result else None
+
+    def create_upload_session(
+        self,
+        *,
+        upload_token: str,
+        model_id: str,
+        relative_path: str,
+        object_key: str,
+        size_bytes: int,
+        content_type: str,
+        mode: str,
+        s3_upload_id: str | None,
+        part_size: int | None,
+        part_count: int,
+    ) -> None:
+        self._uploads.insert_one(
+            {
+                "_id": upload_token,
+                "model_id": model_id,
+                "relative_path": relative_path,
+                "object_key": object_key,
+                "size_bytes": size_bytes,
+                "content_type": content_type,
+                "mode": mode,
+                "s3_upload_id": s3_upload_id,
+                "part_size": part_size,
+                "part_count": part_count,
+                "created_at": _utcnow(),
+            }
+        )
+
+    def get_upload_session(
+        self,
+        upload_token: str,
+        model_id: str,
+    ) -> dict[str, Any] | None:
+        document = self._uploads.find_one(
+            {"_id": upload_token, "model_id": model_id}
+        )
+        if not document:
+            return None
+        session = dict(document)
+        session["upload_token"] = session.pop("_id")
+        return session
+
+    def delete_upload_session(self, upload_token: str, model_id: str) -> bool:
+        result = self._uploads.delete_one(
+            {"_id": upload_token, "model_id": model_id}
+        )
+        return result.deleted_count > 0
+
+    def delete_model(self, model_id: str) -> bool:
+        self._files.delete_many({"model_id": model_id})
+        self._uploads.delete_many({"model_id": model_id})
+        result = self._models.delete_one({"_id": model_id})
+        return result.deleted_count > 0
 
     def complete_model(self, model_id: str) -> tuple[dict[str, Any] | None, bool]:
         document = self._models.find_one_and_update(

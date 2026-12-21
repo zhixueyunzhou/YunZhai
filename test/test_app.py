@@ -41,9 +41,13 @@ def test_create_app_registers_expected_routes(tmp_path: Path) -> None:
         "/api/models/{model_id}",
         "/api/models/{model_id}/files",
         "/api/models/{model_id}/files/{relative_path}",
+        "/api/models/{model_id}/file-uploads",
+        "/api/models/{model_id}/file-uploads/{upload_token}/complete",
+        "/api/models/{model_id}/file-uploads/{upload_token}",
         "/api/models/{model_id}/complete",
         "/api/models/{model_id}/fail",
     }.issubset(paths)
+    assert "delete" in app.openapi()["paths"]["/api/models/{model_id}"]
 
 
 def test_app_error_handler_returns_json_detail(tmp_path: Path) -> None:

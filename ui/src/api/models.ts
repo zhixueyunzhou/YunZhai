@@ -1,5 +1,6 @@
 import { apiFetch, apiFetchText } from './client'
 import type {
+  DeleteModelResponse,
   HealthResponse,
   ModelDetails,
   ModelRecord,
@@ -28,6 +29,17 @@ export function updateModelName(modelId: string, name: string): Promise<ModelRec
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
+  })
+}
+
+export function deleteModel(
+  modelId: string,
+  confirmName: string,
+): Promise<DeleteModelResponse> {
+  return apiFetch<DeleteModelResponse>(`/api/models/${encodeURIComponent(modelId)}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm_name: confirmName }),
   })
 }
 

@@ -69,7 +69,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "upload",
         aliases=["push"],
         help="上传本地模型文件夹",
-        description="选择本地模型文件夹，逐文件上传到云斋私有仓。",
+        description="选择本地模型文件夹，直接分片上传到 RustFS 私有仓。",
     )
     upload.add_argument("folder", type=Path, help="本地模型文件夹")
     upload.add_argument(

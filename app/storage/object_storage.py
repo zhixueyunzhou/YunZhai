@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from threading import Lock
 from typing import Any, BinaryIO
 
@@ -9,6 +10,46 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from app.core.config import Settings
+
+MIB = 1024 * 1024
+GIB = 1024 * MIB
+TIB = 1024 * GIB
+SINGLE_UPLOAD_THRESHOLD = 64 * MIB
+DEFAULT_PART_SIZE = 64 * MIB
+MAX_PART_SIZE = 5 * GIB
+MAX_PARTS = 10_000
+MAX_OBJECT_SIZE = 5 * TIB
+PRESIGN_EXPIRES_SECONDS = 6 * 60 * 60
+
+
+@dataclass(frozen=True, slots=True)
+class PresignedUploadPart:
+    part_number: int
+    size_bytes: int
+    url: str
+
+
+@dataclass(frozen=True, slots=True)
+class PresignedUpload:
+    mode: str
+    url: str | None
+    s3_upload_id: str | None
+    part_size: int | None
+    parts: tuple[PresignedUploadPart, ...]
+
+
+def calculate_upload_part_size(size_bytes: int) -> int | None:
+    if size_bytes <= SINGLE_UPLOAD_THRESHOLD:
+        return None
+    if size_bytes > MAX_OBJECT_SIZE:
+        raise ValueError("单个文件不能超过 5 TB")
+
+    required = (size_bytes + MAX_PARTS - 1) // MAX_PARTS
+    part_size = max(DEFAULT_PART_SIZE, required)
+    part_size = ((part_size + MIB - 1) // MIB) * MIB
+    if part_size > MAX_PART_SIZE:
+        raise ValueError("单个文件分片过大，无法上传")
+    return int(part_size)
 
 
 class ObjectStorage:
@@ -86,8 +127,189 @@ class ObjectStorage:
             self._bucket_ready = False
             raise
 
-        response = self._client.head_object(Bucket=self.bucket, Key=object_key)
-        return response.get("ETag")
+        return self.head_object(object_key).get("ETag")
+
+    def create_direct_upload(
+        self,
+        object_key: str,
+        content_type: str,
+        size_bytes: int,
+    ) -> PresignedUpload:
+        self.ensure_bucket()
+        part_size = calculate_upload_part_size(size_bytes)
+        if part_size is None:
+            url = self._client.generate_presigned_url(
+                "put_object",
+                Params={
+                    "Bucket": self.bucket,
+                    "Key": object_key,
+                    "ContentType": content_type,
+                },
+                ExpiresIn=PRESIGN_EXPIRES_SECONDS,
+            )
+            return PresignedUpload(
+                mode="single",
+                url=url,
+                s3_upload_id=None,
+                part_size=None,
+                parts=(),
+            )
+
+        response = self._client.create_multipart_upload(
+            Bucket=self.bucket,
+            Key=object_key,
+            ContentType=content_type,
+        )
+        upload_id = response.get("UploadId")
+        if not upload_id:
+            raise ClientError(
+                {
+                    "Error": {"Code": "InvalidResponse"},
+                    "ResponseMetadata": {"HTTPStatusCode": 502},
+                },
+                "CreateMultipartUpload",
+            )
+
+        part_count = (size_bytes + part_size - 1) // part_size
+        parts: list[PresignedUploadPart] = []
+        try:
+            for part_number in range(1, part_count + 1):
+                offset = (part_number - 1) * part_size
+                part_size_bytes = min(part_size, size_bytes - offset)
+                url = self._client.generate_presigned_url(
+                    "upload_part",
+                    Params={
+                        "Bucket": self.bucket,
+                        "Key": object_key,
+                        "UploadId": upload_id,
+                        "PartNumber": part_number,
+                    },
+                    ExpiresIn=PRESIGN_EXPIRES_SECONDS,
+                )
+                parts.append(
+                    PresignedUploadPart(
+                        part_number=part_number,
+                        size_bytes=part_size_bytes,
+                        url=url,
+                    )
+                )
+        except Exception:
+            try:
+                self._client.abort_multipart_upload(
+                    Bucket=self.bucket,
+                    Key=object_key,
+                    UploadId=upload_id,
+                )
+            except Exception:
+                pass
+            raise
+
+        return PresignedUpload(
+            mode="multipart",
+            url=None,
+            s3_upload_id=str(upload_id),
+            part_size=part_size,
+            parts=tuple(parts),
+        )
+
+    def complete_direct_upload(
+        self,
+        object_key: str,
+        upload_id: str,
+        parts: list[tuple[int, str]],
+    ) -> None:
+        self._client.complete_multipart_upload(
+            Bucket=self.bucket,
+            Key=object_key,
+            UploadId=upload_id,
+            MultipartUpload={
+                "Parts": [
+                    {"PartNumber": part_number, "ETag": etag}
+                    for part_number, etag in parts
+                ]
+            },
+        )
+
+    def abort_multipart_upload(self, object_key: str, upload_id: str) -> None:
+        self._client.abort_multipart_upload(
+            Bucket=self.bucket,
+            Key=object_key,
+            UploadId=upload_id,
+        )
+
+    def head_object(self, object_key: str) -> dict[str, Any]:
+        self.ensure_bucket()
+        return self._client.head_object(Bucket=self.bucket, Key=object_key)
+
+    def delete_object(self, object_key: str) -> None:
+        self.ensure_bucket()
+        self._client.delete_object(Bucket=self.bucket, Key=object_key)
+
+    def delete_prefix(self, prefix: str) -> int:
+        self.ensure_bucket()
+        normalized_prefix = prefix.rstrip("/") + "/"
+        paginator = self._client.get_paginator("list_objects_v2")
+        keys: list[str] = []
+        for page in paginator.paginate(
+            Bucket=self.bucket,
+            Prefix=normalized_prefix,
+        ):
+            keys.extend(
+                str(item["Key"])
+                for item in page.get("Contents", [])
+                if item.get("Key")
+            )
+
+        try:
+            upload_paginator = self._client.get_paginator(
+                "list_multipart_uploads"
+            )
+            for page in upload_paginator.paginate(
+                Bucket=self.bucket,
+                Prefix=normalized_prefix,
+            ):
+                for upload in page.get("Uploads", []):
+                    key = str(upload.get("Key") or "")
+                    upload_id = str(upload.get("UploadId") or "")
+                    if key.startswith(normalized_prefix) and upload_id:
+                        self._client.abort_multipart_upload(
+                            Bucket=self.bucket,
+                            Key=key,
+                            UploadId=upload_id,
+                        )
+        except ClientError as exc:
+            status_code = exc.response.get("ResponseMetadata", {}).get(
+                "HTTPStatusCode"
+            )
+            error_code = str(exc.response.get("Error", {}).get("Code", ""))
+            if status_code not in {405, 501} and error_code not in {
+                "405",
+                "501",
+                "MethodNotAllowed",
+                "NotImplemented",
+            }:
+                raise
+
+        for offset in range(0, len(keys), 1000):
+            chunk = keys[offset : offset + 1000]
+            response = self._client.delete_objects(
+                Bucket=self.bucket,
+                Delete={
+                    "Objects": [{"Key": key} for key in chunk],
+                    "Quiet": False,
+                },
+            )
+            errors = response.get("Errors", [])
+            if errors:
+                raise ClientError(
+                    {
+                        "Error": errors[0],
+                        "ResponseMetadata": {"HTTPStatusCode": 500},
+                    },
+                    "DeleteObjects",
+                )
+
+        return len(keys)
 
     def get_object(
         self,

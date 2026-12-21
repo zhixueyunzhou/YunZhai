@@ -1,14 +1,19 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, Header, Query, UploadFile, status
+from fastapi import APIRouter, File, Form, Header, Query, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
 
 from app.api.dependencies import ModelServiceDep
 from app.schemas.model import (
+    CompleteFileUploadRequest,
     CreateModelRequest,
+    DeleteModelRequest,
+    DeleteModelResponse,
     ModelDetailsResponse,
     ModelListResponse,
     ModelResponse,
+    StartFileUploadRequest,
+    StartFileUploadResponse,
     UpdateModelRequest,
     UploadModelFileResponse,
 )
@@ -49,6 +54,15 @@ def update_model(
     service: ModelServiceDep,
 ) -> ModelResponse:
     return service.rename_model(model_id, payload)
+
+
+@router.delete("/models/{model_id}", response_model=DeleteModelResponse)
+def delete_model(
+    model_id: str,
+    payload: DeleteModelRequest,
+    service: ModelServiceDep,
+) -> DeleteModelResponse:
+    return service.delete_model(model_id, payload)
 
 
 @router.get("/models/{model_id}/files/{relative_path:path}")
@@ -115,6 +129,44 @@ def upload_model_file(
         )
     finally:
         file.file.close()
+
+
+@router.post(
+    "/models/{model_id}/file-uploads",
+    response_model=StartFileUploadResponse,
+)
+def start_file_upload(
+    model_id: str,
+    payload: StartFileUploadRequest,
+    service: ModelServiceDep,
+) -> StartFileUploadResponse:
+    return service.start_file_upload(model_id, payload)
+
+
+@router.post(
+    "/models/{model_id}/file-uploads/{upload_token}/complete",
+    response_model=UploadModelFileResponse,
+)
+def complete_file_upload(
+    model_id: str,
+    upload_token: str,
+    payload: CompleteFileUploadRequest,
+    service: ModelServiceDep,
+) -> UploadModelFileResponse:
+    return service.complete_file_upload(model_id, upload_token, payload)
+
+
+@router.delete(
+    "/models/{model_id}/file-uploads/{upload_token}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def abort_file_upload(
+    model_id: str,
+    upload_token: str,
+    service: ModelServiceDep,
+) -> Response:
+    service.abort_file_upload(model_id, upload_token)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

@@ -34,6 +34,12 @@ export interface ModelDetails extends ModelRecord {
   files: ModelFile[]
 }
 
+export interface DeleteModelResponse {
+  id: string
+  name: string
+  deleted_objects: number
+}
+
 export interface HealthResponse {
   status: 'ok' | 'degraded'
   mongo: {

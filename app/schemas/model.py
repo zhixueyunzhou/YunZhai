@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 from app.utils.model_identity import normalize_repo_id
@@ -63,6 +65,52 @@ class ModelListResponse(BaseModel):
 
 class ModelDetailsResponse(ModelResponse):
     files: list[ModelFileResponse] = Field(default_factory=list)
+
+
+class StartFileUploadRequest(BaseModel):
+    relative_path: str = Field(min_length=1, max_length=1000)
+    size_bytes: int = Field(ge=0, le=5 * 1024**4)
+    content_type: str | None = Field(default=None, max_length=255)
+
+
+class StartFileUploadPartResponse(BaseModel):
+    part_number: int = Field(ge=1)
+    size_bytes: int = Field(ge=1)
+    url: str
+
+
+class StartFileUploadResponse(BaseModel):
+    upload_token: str
+    mode: Literal["single", "multipart"]
+    relative_path: str
+    object_key: str
+    size_bytes: int
+    content_type: str
+    url: str | None = None
+    parts: list[StartFileUploadPartResponse] = Field(default_factory=list)
+    expires_in: int
+
+
+class CompletedUploadPartRequest(BaseModel):
+    part_number: int = Field(ge=1, le=10_000)
+    etag: str = Field(min_length=1, max_length=512)
+
+
+class CompleteFileUploadRequest(BaseModel):
+    parts: list[CompletedUploadPartRequest] = Field(
+        default_factory=list,
+        max_length=10_000,
+    )
+
+
+class DeleteModelRequest(BaseModel):
+    confirm_name: str = Field(min_length=1, max_length=200)
+
+
+class DeleteModelResponse(BaseModel):
+    id: str
+    name: str
+    deleted_objects: int
 
 
 class UploadModelFileResponse(BaseModel):

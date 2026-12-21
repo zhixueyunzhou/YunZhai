@@ -1,12 +1,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { errorMessage } from '@/api/client'
-import { fetchModelDetails, fetchModelFileText, updateModelName } from '@/api/models'
+import {
+  deleteModel,
+  fetchModelDetails,
+  fetchModelFileText,
+  updateModelName,
+} from '@/api/models'
 import AppIcon from '@/components/AppIcon.vue'
 import MarkdownReader from '@/components/MarkdownReader.vue'
 import { useClipboard } from '@/composables/useClipboard'
+import { useToast } from '@/composables/useToast'
 import { useYunzhai } from '@/composables/useYunzhai'
 import type { ModelDetails, ModelFile } from '@/types/yunzhai'
 import { buildDownloadCommand } from '@/utils/commands'
@@ -29,9 +35,12 @@ import {
 
 const MAX_README_BYTES = 2 * 1024 * 1024
 const MAX_CONFIG_BYTES = 512 * 1024
+const DELETE_WAIT_SECONDS = 5
 
 const route = useRoute()
+const router = useRouter()
 const { copiedTarget, copy } = useClipboard()
+const { notify } = useToast()
 const { publicEndpoint, refreshAll } = useYunzhai()
 
 const details = ref<ModelDetails | null>(null)
@@ -48,7 +57,13 @@ const editingRepoId = ref(false)
 const repoIdDraft = ref('')
 const renameLoading = ref(false)
 const renameError = ref('')
+const deleteDialogOpen = ref(false)
+const deleteCountdown = ref(DELETE_WAIT_SECONDS)
+const deleteConfirmInput = ref('')
+const deleting = ref(false)
+const deleteError = ref('')
 let contentController: AbortController | null = null
+let deleteTimer: ReturnType<typeof setInterval> | null = null
 let requestVersion = 0
 
 const repoParts = computed(() => repoNameParts(details.value?.name ?? ''))
@@ -61,6 +76,15 @@ const downloadCommand = computed(() => {
   if (!publicEndpoint.value) return '正在获取局域网地址...'
   return buildDownloadCommand(details.value, publicEndpoint.value)
 })
+const deleteInputMatches = computed(
+  () => Boolean(details.value && deleteConfirmInput.value.trim() === repoId.value),
+)
+const canConfirmDelete = computed(
+  () =>
+    deleteCountdown.value === 0 &&
+    deleteInputMatches.value &&
+    !deleting.value,
+)
 
 const warehouseMetadata = computed<MetadataItem[]>(() => {
   const model = details.value
@@ -168,6 +192,7 @@ async function loadModel() {
   const version = ++requestVersion
   editingRepoId.value = false
   renameError.value = ''
+  closeDeleteDialog()
   const modelId = modelIdFromRoute()
   if (!modelId) {
     resetContent()
@@ -228,6 +253,59 @@ async function saveRename() {
   }
 }
 
+function clearDeleteTimer() {
+  if (deleteTimer) {
+    clearInterval(deleteTimer)
+    deleteTimer = null
+  }
+}
+
+function openDeleteDialog() {
+  if (!details.value) return
+  clearDeleteTimer()
+  deleteConfirmInput.value = ''
+  deleteError.value = ''
+  deleteCountdown.value = DELETE_WAIT_SECONDS
+  deleteDialogOpen.value = true
+  deleteTimer = setInterval(() => {
+    if (deleteCountdown.value <= 1) {
+      deleteCountdown.value = 0
+      clearDeleteTimer()
+      return
+    }
+    deleteCountdown.value -= 1
+  }, 1000)
+}
+
+function closeDeleteDialog() {
+  if (deleting.value) return
+  clearDeleteTimer()
+  deleteDialogOpen.value = false
+  deleteError.value = ''
+}
+
+async function confirmDelete() {
+  if (!details.value || !canConfirmDelete.value) return
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    const result = await deleteModel(
+      details.value.id,
+      deleteConfirmInput.value.trim(),
+    )
+    clearDeleteTimer()
+    deleteDialogOpen.value = false
+    details.value = null
+    notify(`模型已删除：${result.name}（清理 ${result.deleted_objects} 个 RustFS 对象）`)
+    await refreshAll()
+    await router.push({ name: 'models' })
+  } catch (error) {
+    deleteError.value = errorMessage(error, '删除模型失败')
+  } finally {
+    deleting.value = false
+  }
+}
+
 function copyS3Path() {
   if (!details.value) return
   void copy(
@@ -256,6 +334,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   requestVersion += 1
   contentController?.abort()
+  clearDeleteTimer()
 })
 </script>
 
@@ -307,6 +386,15 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          class="inline-flex items-center gap-2 rounded-xl border border-[#d9aaa0] bg-[#fff8f6] px-4 py-2.5 text-xs font-semibold text-[#a84e3a] transition hover:border-[#c98578] hover:bg-[#fff1ed] disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="!details"
+          @click="openDeleteDialog"
+        >
+          <AppIcon name="alert" class="h-4 w-4" />
+          删除模型
+        </button>
         <button
           type="button"
           class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-4 py-2.5 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:opacity-50"
@@ -667,5 +755,138 @@ onBeforeUnmount(() => {
         </section>
       </aside>
     </div>
+
+    <Teleport to="body">
+      <Transition
+        enter-active-class="transition duration-200"
+        enter-from-class="opacity-0"
+        enter-to-class="opacity-100"
+        leave-active-class="transition duration-150"
+        leave-from-class="opacity-100"
+        leave-to-class="opacity-0"
+      >
+        <div
+          v-if="deleteDialogOpen && details"
+          class="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-ink/45 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-model-title"
+          @click.self="closeDeleteDialog"
+        >
+          <section class="my-auto w-full max-w-lg rounded-[24px] border border-white/20 bg-white p-5 shadow-2xl sm:p-6">
+            <div class="flex items-start justify-between gap-4">
+              <div class="flex min-w-0 items-center gap-3">
+                <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#f5e3df] text-[#a84e3a]">
+                  <AppIcon name="alert" class="h-5 w-5" />
+                </span>
+                <div class="min-w-0">
+                  <h2 id="delete-model-title" class="font-display text-xl font-bold text-ink">
+                    删除模型
+                  </h2>
+                  <p class="mt-1 text-[10px] text-ink-soft">不可恢复操作</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-soft transition hover:bg-paper hover:text-ink disabled:opacity-40"
+                :disabled="deleting"
+                aria-label="关闭删除确认"
+                @click="closeDeleteDialog"
+              >
+                <AppIcon name="close" class="h-4 w-4" />
+              </button>
+            </div>
+
+            <div class="mt-5 rounded-2xl border border-[#e5c5bd] bg-[#fff8f6] p-4">
+              <p class="text-xs font-semibold text-[#8f3d2e]">
+                将永久删除这个模型及其 RustFS 文件
+              </p>
+              <p class="mt-2 break-all font-mono text-[11px] font-semibold text-ink">
+                {{ repoId }}
+              </p>
+              <p class="mt-2 text-[10px] leading-5 text-ink-soft">
+                MongoDB 元数据、{{ details.file_count }} 条文件记录以及约
+                {{ formatBytes(details.size_bytes) }} 的 RustFS 对象都会被清理，无法撤销。
+              </p>
+            </div>
+
+            <div class="mt-5 flex items-center justify-between gap-3 rounded-xl bg-paper px-3.5 py-3">
+              <div>
+                <p class="text-[11px] font-semibold text-ink">安全等待</p>
+                <p class="mt-0.5 text-[10px] text-ink-soft">
+                  {{
+                    deleteCountdown > 0
+                      ? `请等待 ${deleteCountdown} 秒后再确认`
+                      : '等待已完成，请完成二次确认'
+                  }}
+                </p>
+              </div>
+              <span
+                class="grid h-9 min-w-9 place-items-center rounded-full px-2 font-mono text-[11px] font-bold"
+                :class="
+                  deleteCountdown > 0
+                    ? 'bg-[#f2eddc] text-[#80652a]'
+                    : 'bg-jade-light text-jade'
+                "
+              >
+                {{ deleteCountdown > 0 ? deleteCountdown : '✓' }}
+              </span>
+            </div>
+
+            <div class="mt-5">
+              <label for="delete-confirm-input" class="text-xs font-semibold text-ink">
+                二次输入完整仓库 ID
+              </label>
+              <p class="mt-1 text-[10px] leading-5 text-ink-soft">
+                请输入 <code class="rounded bg-paper px-1.5 py-0.5 font-mono text-ink">{{ repoId }}</code>
+                以确认删除。
+              </p>
+              <input
+                id="delete-confirm-input"
+                v-model="deleteConfirmInput"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                :placeholder="repoId"
+                :disabled="deleting"
+                class="mt-3 h-11 w-full rounded-xl border border-ink/12 bg-[#fbfbf8] px-3.5 font-mono text-xs text-ink outline-none transition placeholder:text-ink-soft/45 focus:border-[#c98578] focus:ring-4 focus:ring-[#c8563e]/10 disabled:opacity-60"
+              />
+              <p
+                class="mt-2 text-[10px]"
+                :class="deleteInputMatches ? 'text-jade' : 'text-ink-soft'"
+              >
+                {{ deleteInputMatches ? '仓库 ID 匹配' : '需要与上方仓库 ID 完全一致' }}
+              </p>
+            </div>
+
+            <p
+              v-if="deleteError"
+              class="mt-4 rounded-xl border border-[#d9aaa0] bg-[#fff8f6] px-3.5 py-2.5 text-[11px] text-[#8f3d2e]"
+            >
+              {{ deleteError }}
+            </p>
+
+            <div class="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                class="h-11 rounded-xl border border-ink/10 bg-white px-4 text-xs font-semibold text-ink transition hover:border-ink/20 disabled:opacity-50"
+                :disabled="deleting"
+                @click="closeDeleteDialog"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                class="h-11 rounded-xl bg-seal px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#a83f2c] disabled:cursor-not-allowed disabled:opacity-45"
+                :disabled="!canConfirmDelete"
+                @click="confirmDelete"
+              >
+                {{ deleting ? '正在删除模型与 S3 文件...' : '确认永久删除' }}
+              </button>
+            </div>
+          </section>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
