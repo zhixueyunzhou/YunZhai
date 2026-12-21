@@ -1,0 +1,53 @@
+[project]
+name = "yunzhai"
+version = "0.1.0"
+description = "云斋模型仓库命令行工具"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+    { name = "智学云舟", email = "zhixueyunzhou@outlook.com" }
+]
+keywords = ["yunzhai", "model", "cli", "s3", "rustfs"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "httpx>=0.29.0",
+    "tqdm>=4.70.2",
+]
+
+[project.scripts]
+yunzhai = "yunzhai.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/zhixueyunzhou/YunZhai"
+Repository = "https://github.com/zhixueyunzhou/YunZhai"
+Issues = "https://github.com/zhixueyunzhou/YunZhai/issues"
+
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+include = ["/*.py"]
+
+[tool.hatch.build.targets.wheel.sources]
+"" = "yunzhai"
+
+[tool.hatch.build.targets.sdist]
+ignore-vcs = true
+include = [
+    "/pyproject.toml",
+    "/README.md",
+    "/LICENSE",
+    "/*.py",
+]
