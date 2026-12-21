@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -179,6 +180,46 @@ def test_client_rejects_ambiguous_model_name() -> None:
             client.resolve_model("same-name")
 
     assert "model-b" in str(exc_info.value)
+
+
+def test_client_resolves_repository_id_with_platform_separator() -> None:
+    item = model_payload(
+        model_id="model-qwen",
+        name="Qwen/Qwen3.5-0.8B",
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/api/models":
+            return httpx.Response(200, json={"items": [item]})
+        return httpx.Response(404, json={"detail": "not found"})
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        resolved = client.resolve_model(r"qwen\Qwen3.5-0.8B")
+
+    assert resolved.id == "model-qwen"
+
+
+def test_client_normalizes_repo_id_when_creating_model() -> None:
+    captured: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.read())
+        return httpx.Response(
+            201,
+            json=model_payload(model_id="model-qwen", name="Qwen/Qwen3.5-0.8B"),
+        )
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        model = client.create_model(r"Qwen\Qwen3.5-0.8B", "Qwen3.5-0.8B")
+
+    assert model.name == "Qwen/Qwen3.5-0.8B"
+    assert captured["body"]["name"] == "Qwen/Qwen3.5-0.8B"
 
 
 def test_client_download_surfaces_server_error(tmp_path: Path) -> None:

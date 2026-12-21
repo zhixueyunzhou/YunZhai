@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.utils.model_identity import normalize_repo_id
+
 
 class CreateModelRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
@@ -10,10 +12,7 @@ class CreateModelRequest(BaseModel):
     @field_validator("name")
     @classmethod
     def normalize_name(cls, value: str) -> str:
-        normalized = value.strip()
-        if not normalized:
-            raise ValueError("模型名称不能为空")
-        return normalized
+        return normalize_repo_id(value)
 
     @field_validator("source_folder")
     @classmethod
@@ -22,6 +21,15 @@ class CreateModelRequest(BaseModel):
             return None
         normalized = value.strip()
         return normalized or None
+
+
+class UpdateModelRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        return normalize_repo_id(value)
 
 
 class ModelResponse(BaseModel):

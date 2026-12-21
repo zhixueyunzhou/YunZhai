@@ -1,4 +1,5 @@
 import type { ModelRecord } from '@/types/yunzhai'
+import { repoNameParts } from './format'
 
 function quoteShellArg(value: string): string {
   if (/^[A-Za-z0-9_./:@%+,-]+$/.test(value)) return value
@@ -6,14 +7,13 @@ function quoteShellArg(value: string): string {
 }
 
 function safeDirectoryName(name: string): string {
-  const cleaned = name.replaceAll('/', '_').replaceAll('\\', '_').trim()
-  return cleaned && cleaned !== '.' && cleaned !== '..' ? cleaned : 'model'
+  const { namespace, repository } = repoNameParts(name)
+  return [namespace, repository].filter(Boolean).join('/') || 'model'
 }
 
 export function buildUploadCommand(endpoint: string): string {
   return [
-    'yunzhai upload ./my-model',
-    '--name my-model',
+    'yunzhai upload ./Qwen/Qwen3.5-0.8B',
     `--endpoint ${quoteShellArg(endpoint)}`,
   ].join(' ')
 }
@@ -22,10 +22,11 @@ export function buildDownloadCommand(
   model: Pick<ModelRecord, 'id' | 'name'>,
   endpoint: string,
 ): string {
+  const repoId = repoNameParts(model.name).full
   return [
     'yunzhai download',
-    quoteShellArg(model.id),
-    quoteShellArg(`./${safeDirectoryName(model.name)}`),
+    quoteShellArg(repoId),
+    quoteShellArg(`./${safeDirectoryName(repoId)}`),
     `--endpoint ${quoteShellArg(endpoint)}`,
   ].join(' ')
 }

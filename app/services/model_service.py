@@ -7,10 +7,11 @@ from pathlib import PurePosixPath
 from typing import BinaryIO
 
 from botocore.exceptions import BotoCoreError, ClientError
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from app.core.exceptions import (
     BadRequestError,
+    ConflictError,
     MongoUnavailableError,
     NotFoundError,
     RangeNotSatisfiableError,
@@ -23,10 +24,12 @@ from app.schemas.model import (
     ModelFileResponse,
     ModelListResponse,
     ModelResponse,
+    UpdateModelRequest,
     UploadModelFileResponse,
 )
 from app.storage.object_storage import ObjectStorage
 from app.utils.files import normalize_relative_path, stream_size
+from app.utils.model_identity import repo_id_key
 
 logger = logging.getLogger("yunzhai")
 
@@ -81,17 +84,45 @@ class ModelService:
         )
 
     def create_model(self, payload: CreateModelRequest) -> ModelResponse:
-        source_folder = payload.source_folder or payload.name
+        source_folder = payload.source_folder or PurePosixPath(payload.name).name
+        name_key = repo_id_key(payload.name)
         try:
+            if self._repository.get_model_by_name_key(name_key):
+                raise ConflictError(f"仓库名称已存在：{payload.name}")
             model = self._repository.create_model(
                 payload.name,
                 source_folder,
                 self._storage.bucket,
             )
+        except DuplicateKeyError as exc:
+            raise ConflictError(f"仓库名称已存在：{payload.name}") from exc
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
         return ModelResponse.model_validate(model)
+
+    def rename_model(
+        self,
+        model_id: str,
+        payload: UpdateModelRequest,
+    ) -> ModelResponse:
+        name_key = repo_id_key(payload.name)
+        try:
+            model = self._repository.get_model(model_id)
+            if not model:
+                raise NotFoundError("模型不存在")
+            existing = self._repository.get_model_by_name_key(name_key)
+            if existing and existing["id"] != model_id:
+                raise ConflictError(f"仓库名称已存在：{payload.name}")
+            updated = self._repository.rename_model(model_id, payload.name)
+        except DuplicateKeyError as exc:
+            raise ConflictError(f"仓库名称已存在：{payload.name}") from exc
+        except PyMongoError as exc:
+            raise self._mongo_unavailable(exc) from exc
+
+        if not updated:
+            raise NotFoundError("模型不存在")
+        return ModelResponse.model_validate(updated)
 
     def get_model_details(self, model_id: str) -> ModelDetailsResponse:
         try:

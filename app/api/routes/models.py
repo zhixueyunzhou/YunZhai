@@ -9,6 +9,7 @@ from app.schemas.model import (
     ModelDetailsResponse,
     ModelListResponse,
     ModelResponse,
+    UpdateModelRequest,
     UploadModelFileResponse,
 )
 from app.utils.files import attachment_disposition
@@ -39,6 +40,15 @@ def get_model(
     service: ModelServiceDep,
 ) -> ModelDetailsResponse:
     return service.get_model_details(model_id)
+
+
+@router.patch("/models/{model_id}", response_model=ModelResponse)
+def update_model(
+    model_id: str,
+    payload: UpdateModelRequest,
+    service: ModelServiceDep,
+) -> ModelResponse:
+    return service.rename_model(model_id, payload)
 
 
 @router.get("/models/{model_id}/files/{relative_path:path}")

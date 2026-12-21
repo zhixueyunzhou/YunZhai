@@ -36,8 +36,9 @@ def make_model(
 def test_cli_upload_folder_uploads_nested_files(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    folder = tmp_path / "local-model"
+    folder = tmp_path / "Qwen" / "Qwen3.5-0.8B"
     (folder / "nested").mkdir(parents=True)
     (folder / "config.json").write_text("{}")
     (folder / "nested" / "weights.bin").write_bytes(b"weights")
@@ -65,11 +66,18 @@ def test_cli_upload_folder_uploads_nested_files(
             relative_path: str,
         ) -> ModelInfo:
             calls["uploaded"].append((model_id, local_path, relative_path))
-            return make_model(name="local-model", file_count=len(calls["uploaded"]))
+            return make_model(
+                name="Qwen/Qwen3.5-0.8B",
+                file_count=len(calls["uploaded"]),
+            )
 
         def complete_model(self, model_id: str) -> ModelInfo:
             calls["complete"] = model_id
-            return make_model(name="local-model", file_count=2, size_bytes=11)
+            return make_model(
+                name="Qwen/Qwen3.5-0.8B",
+                file_count=2,
+                size_bytes=11,
+            )
 
         def fail_model(self, model_id: str, reason: str) -> ModelInfo:
             calls["failed"] = (model_id, reason)
@@ -83,19 +91,95 @@ def test_cli_upload_folder_uploads_nested_files(
 
     assert exit_code == 0
     assert calls["endpoint"] == "http://yunzhai.test"
-    assert calls["create"] == ("local-model", "local-model")
+    assert calls["create"] == ("Qwen/Qwen3.5-0.8B", "Qwen3.5-0.8B")
     assert [item[2] for item in calls["uploaded"]] == ["config.json", "nested/weights.bin"]
     assert calls["complete"] == "model-1"
     assert "failed" not in calls
+    output = capsys.readouterr().out
+    assert "已创建仓库：Qwen/Qwen3.5-0.8B" in output
+    assert "model-1" not in output
+
+
+def test_cli_upload_normalizes_explicit_repo_id(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    folder = tmp_path / "local-model"
+    folder.mkdir()
+    (folder / "config.json").write_text("{}")
+    calls: dict[str, Any] = {}
+
+    class FakeClient:
+        def __init__(self, endpoint: str | None = None) -> None:
+            return None
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def create_model(self, name: str, source_folder: str) -> ModelInfo:
+            calls["create"] = (name, source_folder)
+            return make_model(name=name)
+
+        def upload_file(
+            self,
+            model_id: str,
+            local_path: Path,
+            relative_path: str,
+        ) -> ModelInfo:
+            return make_model(name="Qwen/Qwen3.5-0.8B", file_count=1)
+
+        def complete_model(self, model_id: str) -> ModelInfo:
+            return make_model(name="Qwen/Qwen3.5-0.8B", file_count=1, size_bytes=2)
+
+        def fail_model(self, model_id: str, reason: str) -> ModelInfo:
+            return make_model(model_id=model_id, status="failed")
+
+    monkeypatch.setattr(cli, "YunZhaiClient", FakeClient)
+
+    exit_code = cli.main(
+        [
+            "upload",
+            str(folder),
+            "--repo-id",
+            r"Qwen\Qwen3.5-0.8B",
+            "--endpoint",
+            "http://yunzhai.test",
+        ]
+    )
+
+    assert exit_code == 0
+    assert calls["create"] == ("Qwen/Qwen3.5-0.8B", "local-model")
+
+
+def test_cli_upload_rejects_repo_id_without_namespace(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "local-model"
+    folder.mkdir()
+    (folder / "config.json").write_text("{}")
+    monkeypatch.setattr(cli, "YunZhaiClient", lambda **_: None)
+
+    exit_code = cli.main(
+        ["upload", str(folder), "--repo-id", "Qwen3.5-0.8B"]
+    )
+
+    assert exit_code == 1
+    assert "命名空间/仓库名" in capsys.readouterr().err
 
 
 def test_cli_pull_alias_downloads_to_local_dir(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     destination = tmp_path / "target"
     details = ModelDetails(
-        model=make_model(file_count=2, size_bytes=11),
+        model=make_model(name="Qwen/Qwen3.5-0.8B", file_count=2, size_bytes=11),
         files=(
             ModelFile("config.json", "models/model-1/config.json", 2, "application/json", None, None),
             ModelFile(
@@ -121,7 +205,7 @@ def test_cli_pull_alias_downloads_to_local_dir(
             return None
 
         def get_model(self, reference: str) -> ModelDetails:
-            assert reference == "model-1"
+            assert reference == "Qwen/Qwen3.5-0.8B"
             return details
 
         def download_file(
@@ -141,12 +225,64 @@ def test_cli_pull_alias_downloads_to_local_dir(
 
     monkeypatch.setattr(cli, "YunZhaiClient", FakeClient)
 
-    exit_code = cli.main(["pull", "model-1", "--local-dir", str(destination)])
+    exit_code = cli.main(
+        ["pull", "Qwen/Qwen3.5-0.8B", "--local-dir", str(destination)]
+    )
 
     assert exit_code == 0
     assert [item[1] for item in downloads] == ["config.json", "nested/weights.bin"]
     assert (destination / "config.json").read_bytes() == b"{}"
     assert (destination / "nested" / "weights.bin").read_bytes() == b"weights!"
+    output = capsys.readouterr().out
+    assert "下载模型：Qwen/Qwen3.5-0.8B" in output
+    assert "model-1" not in output
+
+
+def test_cli_download_defaults_to_repository_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    details = ModelDetails(
+        model=make_model(name="Qwen/Qwen3.5-0.8B", file_count=1, size_bytes=2),
+        files=(
+            ModelFile("config.json", "models/model-1/config.json", 2, "application/json", None, None),
+        ),
+    )
+
+    class FakeClient:
+        def __init__(self, endpoint: str | None = None) -> None:
+            return None
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def get_model(self, reference: str) -> ModelDetails:
+            assert reference == "Qwen/Qwen3.5-0.8B"
+            return details
+
+        def download_file(
+            self,
+            model_id: str,
+            relative_path: str,
+            target: Path,
+            *,
+            expected_size: int | None = None,
+            on_progress: Any = None,
+        ) -> int:
+            Path(target).parent.mkdir(parents=True, exist_ok=True)
+            Path(target).write_bytes(b"{}")
+            return 2
+
+    monkeypatch.setattr(cli, "YunZhaiClient", FakeClient)
+    monkeypatch.chdir(tmp_path)
+
+    exit_code = cli.main(["download", "Qwen/Qwen3.5-0.8B"])
+
+    assert exit_code == 0
+    assert (tmp_path / "Qwen" / "Qwen3.5-0.8B" / "config.json").read_bytes() == b"{}"
 
 
 def test_cli_list_outputs_filtered_json(

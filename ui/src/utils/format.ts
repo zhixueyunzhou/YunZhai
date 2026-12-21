@@ -31,8 +31,44 @@ export function formatTime(value: string): string {
   }).format(new Date(timestamp))
 }
 
+export function formatDateTime(value: string | null): string {
+  if (!value) return '-'
+  const timestamp = new Date(value).getTime()
+  if (!Number.isFinite(timestamp)) return '-'
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(timestamp))
+}
+
+export interface RepoNameParts {
+  namespace: string
+  repository: string
+  full: string
+}
+
+export function repoNameParts(name: string): RepoNameParts {
+  const normalized = name.replaceAll('\\', '/').replace(/\/+/g, '/').replace(/^\/|\/$/g, '')
+  const segments = normalized.split('/').filter(Boolean)
+  if (segments.length >= 2) {
+    return {
+      namespace: segments.slice(0, -1).join('/'),
+      repository: segments.at(-1) ?? normalized,
+      full: normalized,
+    }
+  }
+  return {
+    namespace: '',
+    repository: normalized || name,
+    full: normalized || name,
+  }
+}
+
 export function monogram(name: string): string {
-  return name.trim().charAt(0).toUpperCase() || 'M'
+  return repoNameParts(name).repository.trim().charAt(0).toUpperCase() || 'M'
 }
 
 export function statusLabel(status: ModelStatus): string {

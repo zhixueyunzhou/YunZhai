@@ -17,6 +17,7 @@ from .client import (
     YunZhaiClient,
     YunZhaiError,
 )
+from .naming import normalize_repo_id
 
 
 def _format_bytes(size: int) -> str:
@@ -71,7 +72,13 @@ def _build_parser() -> argparse.ArgumentParser:
         description="选择本地模型文件夹，逐文件上传到云斋私有仓。",
     )
     upload.add_argument("folder", type=Path, help="本地模型文件夹")
-    upload.add_argument("--name", "-n", help="模型名称，默认使用文件夹名称")
+    upload.add_argument(
+        "--repo-id",
+        "--name",
+        "-n",
+        dest="name",
+        help="仓库 ID（命名空间/仓库名）；默认取文件夹路径最后两级",
+    )
     _add_runtime_options(upload)
     upload.set_defaults(handler=_run_upload, _parser=upload)
 
@@ -79,9 +86,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "download",
         aliases=["pull"],
         help="下载模型到本地目录",
-        description="按模型 ID 或名称下载模型的全部文件，支持中断续传。",
+        description="按仓库 ID 下载模型的全部文件，支持中断续传。",
     )
-    download.add_argument("model", help="模型 ID 或模型名称")
+    download.add_argument("model", help="仓库 ID（命名空间/仓库名）")
     download.add_argument(
         "destination",
         nargs="?",
@@ -108,7 +115,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="列出模型仓库",
         description="列出云斋仓库中的模型。",
     )
-    list_models.add_argument("--search", "-q", help="按模型名称或 ID 搜索")
+    list_models.add_argument("--search", "-q", help="按仓库 ID 搜索")
     list_models.add_argument(
         "--status",
         choices=("uploading", "ready", "failed"),
@@ -123,10 +130,21 @@ def _build_parser() -> argparse.ArgumentParser:
         help="查看模型详情",
         description="查看指定模型的元数据和文件列表。",
     )
-    info.add_argument("model", help="模型 ID 或模型名称")
+    info.add_argument("model", help="仓库 ID（命名空间/仓库名）")
     info.add_argument("--json", action="store_true", help="输出 JSON")
     _add_runtime_options(info)
     info.set_defaults(handler=_run_info)
+
+    rename = subparsers.add_parser(
+        "rename",
+        aliases=["mv"],
+        help="修改仓库 ID",
+        description="把已有仓库改为新的“命名空间/仓库名”格式 ID。",
+    )
+    rename.add_argument("model", help="当前仓库 ID")
+    rename.add_argument("repo_id", help="新的仓库 ID，例如 Qwen/Qwen3.5-0.8B")
+    _add_runtime_options(rename)
+    rename.set_defaults(handler=_run_rename, _parser=rename)
 
     status = subparsers.add_parser(
         "status",
@@ -205,11 +223,11 @@ def _run_list(args: argparse.Namespace) -> int:
         print("没有匹配的模型。")
         return 0
 
-    print(f"{'ID':<32}  {'名称':<28}  {'状态':<9}  {'大小':>10}  {'文件':>5}")
+    print(f"{'仓库 ID':<36}  {'状态':<9}  {'大小':>10}  {'文件':>5}")
     for model in models:
         print(
-            f"{model.id:<32}  {_shorten(model.name):<28}  "
-            f"{model.status:<9}  {_format_bytes(model.size_bytes):>10}  "
+            f"{_shorten(model.name, 36):<36}  {model.status:<9}  "
+            f"{_format_bytes(model.size_bytes):>10}  "
             f"{model.file_count:>5}"
         )
     return 0
@@ -217,8 +235,7 @@ def _run_list(args: argparse.Namespace) -> int:
 
 def _print_model_details(details: ModelDetails) -> None:
     model = details.model
-    print(f"模型 ID：{model.id}")
-    print(f"名称：{model.name}")
+    print(f"仓库 ID：{model.name}")
     print(f"状态：{model.status}")
     print(f"来源文件夹：{model.source_folder}")
     print(f"S3 路径：s3://{model.bucket}/{model.prefix}/")
@@ -250,6 +267,14 @@ def _run_info(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_rename(args: argparse.Namespace) -> int:
+    with _client_from_args(args) as client:
+        model = client.rename_model(args.model, args.repo_id)
+
+    print(f"仓库 ID 已更新：{model.name}")
+    return 0
+
+
 def _run_upload(args: argparse.Namespace) -> int:
     folder = args.folder.expanduser().resolve()
     if not folder.exists():
@@ -264,15 +289,31 @@ def _run_upload(args: argparse.Namespace) -> int:
     if not files:
         raise YunZhaiError(f"文件夹中没有可上传的文件：{folder}")
 
-    model_name = (args.name or folder.name).strip()
-    if not model_name:
-        raise YunZhaiError("模型名称不能为空")
+    if args.name:
+        try:
+            model_name = normalize_repo_id(args.name)
+        except ValueError as exc:
+            raise YunZhaiError(str(exc)) from exc
+    else:
+        path_parts = [
+            part
+            for part in args.folder.expanduser().parts
+            if part not in {"", ".", "..", args.folder.expanduser().anchor}
+        ]
+        if len(path_parts) < 2:
+            raise YunZhaiError(
+                "无法从当前路径推导仓库 ID，请使用 --repo-id 指定“命名空间/仓库名”，"
+                "例如 Qwen/Qwen3.5-0.8B"
+            )
+        try:
+            model_name = normalize_repo_id(f"{path_parts[-2]}/{folder.name}")
+        except ValueError as exc:
+            raise YunZhaiError(str(exc)) from exc
 
     total_bytes = sum(path.stat().st_size for path in files)
     with _client_from_args(args) as client:
         model = client.create_model(model_name, folder.name)
-        print(f"已创建模型：{model.name}")
-        print(f"模型 ID：{model.id}")
+        print(f"已创建仓库：{model.name}")
 
         try:
             for index, path in enumerate(files, start=1):
@@ -294,15 +335,13 @@ def _run_upload(args: argparse.Namespace) -> int:
         f"上传完成：{completed.name}，{completed.file_count} 个文件，"
         f"{_format_bytes(total_bytes)}"
     )
-    print(f"模型 ID：{completed.id}")
     return 0
 
 
-def _safe_destination_name(name: str) -> str:
-    cleaned = name.replace("/", "_").replace("\\", "_").strip()
-    if cleaned in {"", ".", ".."}:
-        return "model"
-    return cleaned
+def _safe_destination_path(name: str) -> Path:
+    normalized = name.replace("\\", "/").strip().strip("/")
+    parts = [part for part in normalized.split("/") if part not in {"", ".", ".."}]
+    return Path(*parts) if parts else Path("model")
 
 
 def _progress_enabled(args: argparse.Namespace) -> bool:
@@ -322,14 +361,14 @@ def _run_download(args: argparse.Namespace) -> int:
         destination = (
             requested_destination.expanduser()
             if requested_destination
-            else Path(_safe_destination_name(details.model.name))
+            else _safe_destination_path(details.model.name)
         )
         if destination.exists() and not destination.is_dir():
             raise YunZhaiError(f"下载路径不是文件夹：{destination}")
         destination.mkdir(parents=True, exist_ok=True)
         destination_root = destination.resolve()
 
-        print(f"下载模型：{details.model.name} ({details.model.id})")
+        print(f"下载模型：{details.model.name}")
         total_downloaded = 0
         show_progress = _progress_enabled(args)
         for index, item in enumerate(details.files, start=1):

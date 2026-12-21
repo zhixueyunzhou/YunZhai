@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
-import ModelTable from '@/components/ModelTable.vue'
+import ModelCards from '@/components/ModelCards.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { useYunzhai } from '@/composables/useYunzhai'
 import type { ModelFilter, ModelStatus } from '@/types/yunzhai'
@@ -107,7 +107,8 @@ function copyUploadCommand() {
         {{ uploadCommand }}
       </div>
       <p class="mt-3 text-[10px] leading-5 text-white/45">
-        把 ./my-model 和 my-model 替换为本地模型目录与模型名称。浏览器不执行文件上传。
+        仓库 ID 采用“命名空间/仓库名”格式。上传 ./Qwen/Qwen3.5-0.8B 时，CLI
+        默认取路径最后两级作为仓库 ID，也可用 --repo-id 显式指定。
       </p>
     </section>
 
@@ -118,10 +119,10 @@ function copyUploadCommand() {
         <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div>
             <h2 class="font-display text-xl font-bold tracking-[-0.02em] text-ink">全部模型</h2>
-            <p class="mt-1 text-xs text-ink-soft">按名称、状态和来源文件夹筛选</p>
+            <p class="mt-1 text-xs text-ink-soft">以卡片浏览仓库，点击进入 README、元信息与下载命令</p>
           </div>
           <span class="text-[11px] text-ink-soft">
-            共 {{ models.length }} 件，当前显示 {{ filteredModels.length }} 件
+            共 {{ models.length }} 个仓库，当前显示 {{ filteredModels.length }} 个
           </span>
         </div>
 
@@ -143,7 +144,7 @@ function copyUploadCommand() {
             </button>
           </div>
 
-          <label class="relative block sm:hidden">
+          <label class="relative block w-full sm:max-w-[280px]">
             <span class="sr-only">搜索模型</span>
             <AppIcon
               name="search"
@@ -152,14 +153,14 @@ function copyUploadCommand() {
             <input
               v-model="searchQuery"
               type="search"
-              placeholder="搜索模型..."
+              placeholder="搜索仓库 ID..."
               class="h-10 w-full rounded-xl border border-ink/10 bg-paper pl-9 pr-3 text-xs outline-none focus:border-jade/40"
             />
           </label>
         </div>
       </div>
 
-      <ModelTable :items="filteredModels" :loading="loading">
+      <ModelCards :items="filteredModels" :loading="loading">
         <template #empty>
           <div class="flex flex-col items-center px-6 py-14 text-center">
             <span class="grid h-12 w-12 place-items-center rounded-2xl bg-paper text-ink-soft">
@@ -195,7 +196,7 @@ function copyUploadCommand() {
             </template>
           </div>
         </template>
-      </ModelTable>
+      </ModelCards>
     </section>
   </div>
 </template>

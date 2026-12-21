@@ -34,19 +34,25 @@
 本地安装后可直接使用：
 
 ```bash
-yunzhai upload ./my-model --name my-model --endpoint http://192.168.31.241:8000
-yunzhai download my-model ./models/my-model --endpoint http://192.168.31.241:8000
+yunzhai upload ./Qwen/Qwen3.5-0.8B --endpoint http://192.168.31.241:8000
+yunzhai download Qwen/Qwen3.5-0.8B ./models/Qwen3.5-0.8B --endpoint http://192.168.31.241:8000
 ```
 
 常用命令：
 
 ```bash
-yunzhai upload ./my-model --name my-model
-yunzhai download my-model ./models/my-model
-yunzhai list --search my-model --status ready
-yunzhai info my-model
+yunzhai upload ./Qwen/Qwen3.5-0.8B
+yunzhai upload ./my-model --repo-id my-namespace/my-model
+yunzhai download Qwen/Qwen3.5-0.8B
+yunzhai list --search Qwen/ --status ready
+yunzhai info Qwen/Qwen3.5-0.8B
 yunzhai status
 ```
+
+仓库 ID 采用 Hugging Face 风格的“命名空间/仓库名”格式，例如
+`Qwen/Qwen3.5-0.8B`。不需要单独维护组织；斜杠和反斜杠都会规范为 `/`。
+仓库 ID 全局唯一，且不区分大小写。上传时如果没有指定 `--repo-id`，CLI 会取
+本地路径的最后两级作为仓库 ID；下载时直接使用仓库 ID，不需要传内部随机 ID。
 
 `upload` 有别名 `push`，`download` 有别名 `pull`，`list` 有别名 `ls`。下载会保留模型内部的相对目录；中断后再次执行相同命令，会从 `.part` 临时文件断点续传。
 
@@ -62,8 +68,8 @@ yunzhai list
 | 路由 | 页面 | 说明 |
 | --- | --- | --- |
 | `/` | 工作台 | 模型、文件、存储和任务概览 |
-| `/models` | 模型仓库 | 模型列表、筛选与上传命令 |
-| `/models/:modelId` | 模型详情 | 文件列表与下载命令 |
+| `/models` | 模型仓库 | 以卡片展示模型仓库，支持状态筛选与搜索 |
+| `/models/:modelId` | 模型详情 | README 预览、仓库元信息、文件列表与右侧下载命令 |
 | `/storage` | 存储管理 | RustFS 连接、存储桶与对象布局 |
 | `/tasks` | 上传任务 | CLI 上传结果与任务状态 |
 | `/access` | 访问凭证 | 后续凭证与 Token 管理入口 |

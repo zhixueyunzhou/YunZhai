@@ -10,6 +10,8 @@ from urllib.parse import quote
 
 import httpx
 
+from .naming import normalize_repo_id, normalize_repo_reference
+
 DEFAULT_ENDPOINT = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT = 300.0
 
@@ -196,18 +198,24 @@ class YunZhaiClient:
             if model.id == normalized:
                 return model
 
-        matches = [model for model in models if model.name == normalized]
+        try:
+            normalized_reference = normalize_repo_reference(normalized)
+        except ValueError as exc:
+            raise YunZhaiError(str(exc)) from exc
+
+        matches = [
+            model
+            for model in models
+            if normalize_repo_reference(model.name).casefold()
+            == normalized_reference.casefold()
+        ]
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
             ids = "、".join(model.id for model in matches)
-            raise YunZhaiError(f"模型名称“{normalized}”存在多个匹配，请改用模型 ID：{ids}")
-
-        casefold_matches = [
-            model for model in models if model.name.casefold() == normalized.casefold()
-        ]
-        if len(casefold_matches) == 1:
-            return casefold_matches[0]
+            raise YunZhaiError(
+                f"仓库名称“{normalized}”存在多个匹配，请先整理重复记录：{ids}"
+            )
 
         raise YunZhaiError(f"未找到模型：{normalized}")
 
@@ -229,10 +237,27 @@ class YunZhaiClient:
         )
 
     def create_model(self, name: str, source_folder: str) -> ModelInfo:
+        try:
+            normalized_name = normalize_repo_id(name)
+        except ValueError as exc:
+            raise YunZhaiError(str(exc)) from exc
         payload = self._request_json(
             "POST",
             "/api/models",
-            json={"name": name, "source_folder": source_folder},
+            json={"name": normalized_name, "source_folder": source_folder},
+        )
+        return ModelInfo.from_payload(payload)
+
+    def rename_model(self, reference: str, new_name: str) -> ModelInfo:
+        model = self.resolve_model(reference)
+        try:
+            normalized_name = normalize_repo_id(new_name)
+        except ValueError as exc:
+            raise YunZhaiError(str(exc)) from exc
+        payload = self._request_json(
+            "PATCH",
+            f"/api/models/{quote(model.id, safe='')}",
+            json={"name": normalized_name},
         )
         return ModelInfo.from_payload(payload)
 

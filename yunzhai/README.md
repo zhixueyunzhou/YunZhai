@@ -23,27 +23,39 @@ yunzhai --version
 将本地模型目录上传到云斋：
 
 ```bash
-yunzhai upload ./my-model --name my-model --endpoint http://192.168.31.241:8000
+yunzhai upload ./Qwen/Qwen3.5-0.8B --endpoint http://192.168.31.241:8000
 ```
+
+也可以显式指定仓库 ID：
+
+```bash
+yunzhai upload ./local-model --repo-id Qwen/Qwen3.5-0.8B
+```
+
+仓库 ID 使用“命名空间/仓库名”格式，全局唯一且不区分大小写。反斜杠会自动规范为
+`/`。未指定 `--repo-id` 时，默认取上传路径的最后两级；例如
+`./Qwen/Qwen3.5-0.8B` 会登记为 `Qwen/Qwen3.5-0.8B`。
 
 查看模型列表和详情：
 
 ```bash
 yunzhai list --endpoint http://192.168.31.241:8000
-yunzhai info my-model --endpoint http://192.168.31.241:8000
+yunzhai info Qwen/Qwen3.5-0.8B --endpoint http://192.168.31.241:8000
 ```
 
 下载模型到本地目录：
 
 ```bash
-yunzhai download my-model ./models/my-model --endpoint http://192.168.31.241:8000
+yunzhai download Qwen/Qwen3.5-0.8B ./models/Qwen3.5-0.8B --endpoint http://192.168.31.241:8000
 ```
+
+下载和查看详情直接使用唯一的仓库 ID，不需要内部随机 ID。
 
 ## 命令
 
 | 命令 | 别名 | 说明 |
 | --- | --- | --- |
-| `yunzhai upload FOLDER` | `push` | 递归上传本地模型目录 |
+| `yunzhai upload FOLDER` | `push` | 递归上传本地模型目录，支持 `--repo-id` |
 | `yunzhai download MODEL [DESTINATION]` | `pull` | 下载模型，保留目录结构并支持断点续传 |
 | `yunzhai list` | `ls` | 列出模型，支持 `--search`、`--status`、`--json` |
 | `yunzhai info MODEL` | | 查看模型详情和文件列表 |

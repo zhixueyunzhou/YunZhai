@@ -8,6 +8,7 @@ from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
 from pymongo.collection import Collection
 
 from app.core.config import Settings
+from app.utils.model_identity import repo_id_key
 
 
 def _utcnow() -> datetime:
@@ -58,7 +59,16 @@ class ModelRepository:
 
     def initialize(self) -> None:
         self._client.admin.command("ping")
+        for document in self._models.find(
+            {"name_key": {"$exists": False}},
+            {"_id": 1, "name": 1},
+        ):
+            self._models.update_one(
+                {"_id": document["_id"]},
+                {"$set": {"name_key": repo_id_key(document["name"])}},
+            )
         self._models.create_index([("created_at", DESCENDING)])
+        self._models.create_index([("name_key", ASCENDING)], unique=True)
         self._files.create_index(
             [("model_id", ASCENDING), ("relative_path", ASCENDING)],
             unique=True,
@@ -76,6 +86,7 @@ class ModelRepository:
         document = {
             "_id": model_id,
             "name": name,
+            "name_key": repo_id_key(name),
             "source_folder": source_folder,
             "bucket": bucket,
             "prefix": f"models/{model_id}",
@@ -93,9 +104,27 @@ class ModelRepository:
         document = self._models.find_one({"_id": model_id})
         return serialize_model(document) if document else None
 
+    def get_model_by_name_key(self, name_key: str) -> dict[str, Any] | None:
+        document = self._models.find_one({"name_key": name_key})
+        return serialize_model(document) if document else None
+
     def list_models(self) -> list[dict[str, Any]]:
         cursor = self._models.find({}).sort("created_at", DESCENDING)
         return [serialize_model(document) for document in cursor]
+
+    def rename_model(self, model_id: str, name: str) -> dict[str, Any] | None:
+        document = self._models.find_one_and_update(
+            {"_id": model_id},
+            {
+                "$set": {
+                    "name": name,
+                    "name_key": repo_id_key(name),
+                    "updated_at": _utcnow(),
+                }
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+        return serialize_model(document) if document else None
 
     def get_model_files(self, model_id: str) -> list[dict[str, Any]] | None:
         if not self._models.find_one({"_id": model_id}, {"_id": 1}):

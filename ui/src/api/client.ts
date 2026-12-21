@@ -27,24 +27,38 @@ function detailFromPayload(payload: unknown): string | null {
   return messages.length ? messages.join('；') : null
 }
 
-export async function apiFetch<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
-  const response = await fetch(input, init)
+async function errorFromResponse(response: Response): Promise<ApiError> {
   let payload: unknown
-
   try {
     payload = await response.json()
   } catch {
     payload = null
   }
+  return new ApiError(
+    detailFromPayload(payload) ?? `请求失败（${response.status}）`,
+    response.status,
+  )
+}
 
+export async function apiFetch<T>(input: RequestInfo | URL, init?: RequestInit): Promise<T> {
+  const response = await fetch(input, init)
   if (!response.ok) {
-    throw new ApiError(
-      detailFromPayload(payload) ?? `请求失败（${response.status}）`,
-      response.status,
-    )
+    throw await errorFromResponse(response)
   }
 
-  return payload as T
+  try {
+    return (await response.json()) as T
+  } catch {
+    throw new ApiError('服务端返回了无法解析的 JSON', response.status)
+  }
+}
+
+export async function apiFetchText(input: RequestInfo | URL, init?: RequestInit): Promise<string> {
+  const response = await fetch(input, init)
+  if (!response.ok) {
+    throw await errorFromResponse(response)
+  }
+  return response.text()
 }
 
 export function errorMessage(error: unknown, fallback: string): string {
