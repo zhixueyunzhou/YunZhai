@@ -103,6 +103,12 @@ class ModelRepository:
         cursor = self._files.find({"model_id": model_id}).sort("relative_path", ASCENDING)
         return [serialize_file(document) for document in cursor]
 
+    def get_model_file(self, model_id: str, relative_path: str) -> dict[str, Any] | None:
+        document = self._files.find_one(
+            {"model_id": model_id, "relative_path": relative_path}
+        )
+        return serialize_file(document) if document else None
+
     def record_file(
         self,
         model_id: str,

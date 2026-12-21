@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useYunzhai } from '@/composables/useYunzhai'
 import type { ModelRecord } from '@/types/yunzhai'
 import { formatBytes, formatTime, statusClass, statusLabel } from '@/utils/format'
 
@@ -9,20 +8,12 @@ defineProps<{
   items: ModelRecord[]
 }>()
 
-const { uploadState, uploadPercent } = useYunzhai()
-
-function taskProgress(model: ModelRecord): number {
-  if (model.status === 'ready' || model.status === 'failed') return 100
-  if (model.id === uploadState.modelId && uploadState.active) return uploadPercent.value
-  return 0
-}
-
 function taskDetail(model: ModelRecord): string {
-  if (model.status === 'failed') return model.error || '文件上传未完成'
-  if (model.status === 'uploading' && model.id === uploadState.modelId && uploadState.active) {
-    return `${uploadState.currentIndex}/${uploadState.totalFiles} 个文件 · ${formatBytes(uploadState.completedBytes + uploadState.currentLoaded)}`
+  if (model.status === 'failed') return model.error || 'CLI 上传未完成'
+  if (model.status === 'uploading') {
+    return `CLI 正在上传或任务已中断 · ${model.file_count} 个文件 · ${formatBytes(model.size_bytes)}`
   }
-  return `${model.file_count} 个文件 · ${formatBytes(model.size_bytes)}`
+  return `CLI 上传完成 · ${model.file_count} 个文件 · ${formatBytes(model.size_bytes)}`
 }
 </script>
 
@@ -56,24 +47,12 @@ function taskDetail(model: ModelRecord): string {
         </span>
       </div>
 
-      <div class="mt-4 h-1.5 overflow-hidden rounded-full bg-ink/5">
-        <div
-          class="h-full rounded-full transition-all duration-300"
-          :class="
-            model.status === 'failed'
-              ? 'bg-seal'
-              : model.status === 'ready'
-                ? 'bg-jade'
-                : 'bg-[#b89a3d]'
-          "
-          :style="{ width: `${taskProgress(model)}%` }"
-        />
-      </div>
-      <div class="mt-2.5 flex items-center justify-between gap-3 text-[10px] text-ink-soft">
+      <div class="mt-4 flex items-center justify-between gap-3 border-t border-ink/8 pt-3 text-[10px] text-ink-soft">
         <span class="truncate">{{ taskDetail(model) }}</span>
-        <span class="shrink-0 font-mono font-semibold text-ink">
-          {{ taskProgress(model) }}%
-        </span>
+        <span
+          v-if="model.status === 'uploading'"
+          class="h-1.5 w-1.5 shrink-0 animate-pulse-soft rounded-full bg-[#b89a3d]"
+        />
       </div>
     </article>
   </div>

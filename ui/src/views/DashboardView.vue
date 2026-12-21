@@ -4,9 +4,9 @@ import { RouterLink } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
 import ModelTable from '@/components/ModelTable.vue'
-import UploadButton from '@/components/UploadButton.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { useYunzhai } from '@/composables/useYunzhai'
+import { buildUploadCommand } from '@/utils/commands'
 import { formatBytes } from '@/utils/format'
 
 const {
@@ -20,11 +20,15 @@ const {
   bucketName,
   s3Connected,
   mongoConnected,
+  publicEndpoint,
   recentModels,
   refreshAll,
 } = useYunzhai()
 
 const { copiedTarget, copy } = useClipboard()
+const uploadCommand = computed(() =>
+  publicEndpoint.value ? buildUploadCommand(publicEndpoint.value) : '正在获取局域网地址...',
+)
 
 const stats = computed(() => [
   {
@@ -68,6 +72,11 @@ const stats = computed(() => [
 function copyBucketEndpoint() {
   void copy(`s3://${bucketName.value}`, 'endpoint', 'S3 桶地址已复制')
 }
+
+function copyUploadCommand() {
+  if (!publicEndpoint.value) return
+  void copy(uploadCommand.value, 'upload-command', '上传命令已复制')
+}
 </script>
 
 <template>
@@ -97,9 +106,13 @@ function copyBucketEndpoint() {
           <AppIcon name="refresh" class="h-4 w-4 text-ink-soft" />
           刷新数据
         </button>
-        <UploadButton
-          class="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-60"
-        />
+        <RouterLink
+          :to="{ name: 'models' }"
+          class="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark"
+        >
+          <AppIcon name="terminal" class="h-4 w-4" />
+          查看命令
+        </RouterLink>
       </div>
     </section>
 
@@ -152,13 +165,14 @@ function copyBucketEndpoint() {
                 <AppIcon name="upload" class="h-5 w-5" />
               </span>
               <h3 class="mt-4 font-display text-lg font-bold">还没有上传模型</h3>
-              <p class="mt-1.5 text-xs text-ink-soft">选择本地模型文件夹，直接存入 S3 私有仓。</p>
-              <UploadButton
-                class="mt-4 inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[11px] font-semibold text-white disabled:opacity-50"
+              <p class="mt-1.5 text-xs text-ink-soft">请在终端运行 yunzhai upload 命令上传模型。</p>
+              <RouterLink
+                :to="{ name: 'models' }"
+                class="mt-4 inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[11px] font-semibold text-white"
               >
-                <AppIcon name="upload" class="h-3.5 w-3.5" />
-                选择模型文件夹
-              </UploadButton>
+                <AppIcon name="terminal" class="h-3.5 w-3.5" />
+                查看上传命令
+              </RouterLink>
             </div>
           </template>
         </ModelTable>
@@ -240,6 +254,37 @@ function copyBucketEndpoint() {
             <span>查看存储详情</span>
             <AppIcon name="chevronRight" class="h-3.5 w-3.5" />
           </RouterLink>
+        </section>
+
+        <section class="overflow-hidden rounded-[22px] bg-[#15251f] p-5 text-white shadow-card sm:p-6">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div
+                class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#90c7b3]"
+              >
+                <AppIcon name="terminal" class="h-3.5 w-3.5" />
+                CLI Upload
+              </div>
+              <h2 class="mt-2 font-display text-lg font-bold">从终端上传模型</h2>
+            </div>
+            <button
+              type="button"
+              class="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
+              @click="copyUploadCommand"
+            >
+              {{ copiedTarget === 'upload-command' ? '已复制' : '复制命令' }}
+            </button>
+          </div>
+
+          <div
+            class="mt-4 overflow-x-auto rounded-xl border border-white/10 bg-[#0c1813] p-3.5 font-mono text-[11px] leading-6 text-white/85"
+          >
+            {{ uploadCommand }}
+          </div>
+
+          <p class="mt-4 text-[10px] leading-5 text-white/45">
+            浏览器只读模型信息与命令。将命令复制到局域网电脑的终端执行即可上传或下载。
+          </p>
         </section>
       </aside>
     </div>

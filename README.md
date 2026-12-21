@@ -27,22 +27,58 @@
 
 前端开发时也可以运行 `cd ui && npm run dev`，Vite 会把 `/api` 代理到 `http://127.0.0.1:8000`。
 
+## CLI
+
+浏览器端只读，用于查看模型信息并生成当前局域网地址对应的上传、下载命令；实际文件传输由 `yunzhai` CLI 完成。
+
+本地安装后可直接使用：
+
+```bash
+yunzhai upload ./my-model --name my-model --endpoint http://192.168.31.241:8000
+yunzhai download my-model ./models/my-model --endpoint http://192.168.31.241:8000
+```
+
+常用命令：
+
+```bash
+yunzhai upload ./my-model --name my-model
+yunzhai download my-model ./models/my-model
+yunzhai list --search my-model --status ready
+yunzhai info my-model
+yunzhai status
+```
+
+`upload` 有别名 `push`，`download` 有别名 `pull`，`list` 有别名 `ls`。下载会保留模型内部的相对目录；中断后再次执行相同命令，会从 `.part` 临时文件断点续传。
+
+也可以通过环境变量设置默认服务地址：
+
+```bash
+export YUNZHAI_ENDPOINT=http://192.168.31.241:8000
+yunzhai list
+```
+
 ## 前端页面
 
 | 路由 | 页面 | 说明 |
 | --- | --- | --- |
 | `/` | 工作台 | 模型、文件、存储和任务概览 |
-| `/models` | 模型仓库 | 模型列表、筛选与本地文件夹上传 |
+| `/models` | 模型仓库 | 模型列表、筛选与上传命令 |
+| `/models/:modelId` | 模型详情 | 文件列表与下载命令 |
 | `/storage` | 存储管理 | RustFS 连接、存储桶与对象布局 |
-| `/tasks` | 上传任务 | 上传结果与任务进度 |
+| `/tasks` | 上传任务 | CLI 上传结果与任务状态 |
 | `/access` | 访问凭证 | 后续凭证与 Token 管理入口 |
-| `/settings` | 系统设置 | 当前运行配置与后续设置入口 |
+| `/settings` | 系统设置 | 在线修改服务端 `.env` 并重启服务 |
+
+服务端配置只保存在 `.env`。在 `/settings` 保存后会先验证新的 MongoDB 和 RustFS
+连接，再更新 `.env`；点击“保存并重启”后服务会重新加载配置。
 
 前端源码按职责拆分：
 
 - `ui/src/views/`：独立路由页面
 - `ui/src/components/`：布局与可复用组件
-- `ui/src/composables/useYunzhai.ts`：跨页面共享的模型与上传状态
-- `ui/src/api/`：后端接口与上传请求
+- `ui/src/composables/useYunzhai.ts`：跨页面共享的模型与健康状态
+- `ui/src/api/`：只读后端接口
 - `ui/src/types/`：接口和业务类型
 - `ui/src/utils/`：格式化与通用工具
+- `yunzhai/`：可发布到 PyPI 的 CLI 客户端
+- `test/`：CLI、客户端与后端下载接口测试

@@ -1,22 +1,22 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router'
+
 import AppIcon from '@/components/AppIcon.vue'
 import TaskCards from '@/components/TaskCards.vue'
-import UploadButton from '@/components/UploadButton.vue'
 import { useYunzhai } from '@/composables/useYunzhai'
 
-const { models, loading, uploadState, readyCount, uploadingCount, failedCount, refreshAll } =
-  useYunzhai()
+const { models, loading, readyCount, uploadingCount, failedCount, refreshAll } = useYunzhai()
 </script>
 
 <template>
   <div class="space-y-5">
     <section class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <p class="text-[11px] font-medium text-ink-soft">本地上传 · 写入状态</p>
+        <p class="text-[11px] font-medium text-ink-soft">CLI 上传 · 写入状态</p>
         <h1 class="mt-2 font-display text-3xl font-bold tracking-[-0.03em] text-ink sm:text-[34px]">
           上传任务
         </h1>
-        <p class="mt-2 text-sm text-ink-soft">查看模型写入 RustFS 的结果与最近任务状态。</p>
+        <p class="mt-2 text-sm text-ink-soft">查看 CLI 上传到 RustFS 的结果与最近任务状态。</p>
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5">
@@ -29,12 +29,13 @@ const { models, loading, uploadState, readyCount, uploadingCount, failedCount, r
           <AppIcon name="refresh" class="h-4 w-4 text-ink-soft" />
           刷新任务
         </button>
-        <UploadButton
-          class="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-60"
+        <RouterLink
+          :to="{ name: 'models' }"
+          class="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark"
         >
-          <AppIcon name="upload" class="h-4 w-4" />
-          {{ uploadState.active ? '正在上传' : '新建上传' }}
-        </UploadButton>
+          <AppIcon name="terminal" class="h-4 w-4" />
+          查看上传命令
+        </RouterLink>
       </div>
     </section>
 
@@ -75,13 +76,14 @@ const { models, loading, uploadState, readyCount, uploadingCount, failedCount, r
           <AppIcon name="upload" class="h-5 w-5" />
         </span>
         <h3 class="mt-4 font-display text-lg font-bold">还没有上传任务</h3>
-        <p class="mt-1.5 text-xs text-ink-soft">选择一个本地模型文件夹，任务会自动记录在这里。</p>
-        <UploadButton
-          class="mt-4 inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[11px] font-semibold text-white disabled:opacity-50"
+        <p class="mt-1.5 text-xs text-ink-soft">在终端运行 yunzhai upload 后，任务会显示在这里。</p>
+        <RouterLink
+          :to="{ name: 'models' }"
+          class="mt-4 inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[11px] font-semibold text-white"
         >
-          <AppIcon name="upload" class="h-3.5 w-3.5" />
-          新建上传
-        </UploadButton>
+          <AppIcon name="terminal" class="h-3.5 w-3.5" />
+          查看上传命令
+        </RouterLink>
       </div>
     </section>
   </div>

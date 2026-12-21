@@ -21,6 +21,19 @@ export interface ModelsResponse {
   total_bytes: number
 }
 
+export interface ModelFile {
+  relative_path: string
+  object_key: string
+  size_bytes: number
+  content_type: string | null
+  etag: string | null
+  uploaded_at: string | null
+}
+
+export interface ModelDetails extends ModelRecord {
+  files: ModelFile[]
+}
+
 export interface HealthResponse {
   status: 'ok' | 'degraded'
   mongo: {
@@ -33,25 +46,36 @@ export interface HealthResponse {
   }
 }
 
-export interface UploadState {
-  active: boolean
-  modelId: string
-  modelName: string
-  currentFile: string
-  currentIndex: number
-  totalFiles: number
-  completedBytes: number
-  currentLoaded: number
-  totalBytes: number
-  error: string
+export interface RuntimeResponse {
+  public_endpoint: string
 }
 
-export interface UploadFileResponse {
-  model_id: string
-  relative_path: string
-  object_key: string
-  size_bytes: number
-  etag: string | null
-  model: ModelRecord | null
+export interface SettingsResponse {
+  s3_endpoint_url: string
+  s3_access_key: string
+  s3_secret_key_configured: boolean
+  s3_bucket: string
+  s3_region: string
+  mongo_uri: string
+  mongo_db: string
+  public_endpoint: string
+  cors_origins: string[]
+  restart_required: boolean
+}
+
+export interface UpdateSettingsRequest {
+  s3_endpoint_url: string
+  s3_access_key: string
+  s3_secret_key: string | null
+  s3_bucket: string
+  s3_region: string
+  mongo_uri: string
+  mongo_db: string
+  public_endpoint: string | null
+  cors_origins: string[]
+}
+
+export interface RestartResponse {
+  restarting: boolean
 }
 

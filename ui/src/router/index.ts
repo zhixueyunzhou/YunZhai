@@ -22,6 +22,12 @@ const router = createRouter({
           meta: { title: '模型仓库', section: '工作区' },
         },
         {
+          path: 'models/:modelId',
+          name: 'model-detail',
+          component: () => import('@/views/ModelDetailView.vue'),
+          meta: { title: '模型详情', section: '工作区' },
+        },
+        {
           path: 'storage',
           name: 'storage',
           component: () => import('@/views/StorageView.vue'),

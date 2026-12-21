@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from threading import Lock
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 import boto3
 from boto3.s3.transfer import TransferConfig
@@ -64,6 +64,9 @@ class ObjectStorage:
             self._bucket_ready = False
             raise
 
+    def close(self) -> None:
+        self._client.close()
+
     def upload_file(
         self,
         file_object: BinaryIO,
@@ -85,4 +88,15 @@ class ObjectStorage:
 
         response = self._client.head_object(Bucket=self.bucket, Key=object_key)
         return response.get("ETag")
+
+    def get_object(
+        self,
+        object_key: str,
+        byte_range: str | None = None,
+    ) -> dict[str, Any]:
+        self.ensure_bucket()
+        kwargs: dict[str, Any] = {}
+        if byte_range:
+            kwargs["Range"] = byte_range
+        return self._client.get_object(Bucket=self.bucket, Key=object_key, **kwargs)
 

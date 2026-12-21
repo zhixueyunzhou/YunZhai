@@ -7,7 +7,6 @@ import { useYunzhai } from '@/composables/useYunzhai'
 import { formatBytes } from '@/utils/format'
 
 import AppIcon from './AppIcon.vue'
-import UploadProgress from './UploadProgress.vue'
 
 interface NavItem {
   label: string
@@ -53,6 +52,7 @@ const pageTitle = computed(() => String(route.meta.title ?? '工作台'))
 const pageSection = computed(() => String(route.meta.section ?? '工作区'))
 
 function isActive(routeName: string): boolean {
+  if (routeName === 'models' && route.name === 'model-detail') return true
   return route.name === routeName
 }
 
@@ -359,8 +359,6 @@ onBeforeUnmount(() => {
       </header>
 
       <main class="mx-auto max-w-[1540px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <UploadProgress />
-
         <div
           v-if="loadError"
           class="mb-5 flex flex-col gap-3 rounded-2xl border border-[#d9aaa0] bg-[#fff8f6] px-4 py-3.5 text-xs text-[#8f3d2e] sm:flex-row sm:items-center sm:justify-between"
@@ -397,7 +395,7 @@ onBeforeUnmount(() => {
           class="mt-7 flex flex-col gap-2 border-t border-ink/10 py-5 text-[10px] text-ink-soft/65 sm:flex-row sm:items-center sm:justify-between"
         >
           <p>© 2026 YunZhai · 一方云斋，尽藏万象模型</p>
-          <p>RustFS 私有存储 · 本地模型上传 · MongoDB 元数据</p>
+          <p>RustFS 私有存储 · CLI 上传下载 · MongoDB 元数据</p>
         </footer>
       </main>
     </div>

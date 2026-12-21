@@ -179,7 +179,7 @@ function copyRootPrefix() {
         <p class="pl-9 text-white/45">└── nested/weights.safetensors</p>
       </div>
       <p class="mt-4 text-[10px] text-white/40">
-        上传时只移除所选根文件夹名称，保留其余相对目录结构。
+        CLI 上传时只移除所选根文件夹名称，保留其余相对目录结构。
       </p>
     </section>
   </div>

@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from yunzhai import YunZhaiClient, YunZhaiError
+
+
+def model_payload(
+    *,
+    model_id: str = "model-1",
+    name: str = "demo-model",
+    status: str = "ready",
+    file_count: int = 1,
+) -> dict[str, Any]:
+    return {
+        "id": model_id,
+        "name": name,
+        "source_folder": name,
+        "bucket": "yunzhai",
+        "prefix": f"models/{model_id}",
+        "status": status,
+        "file_count": file_count,
+        "size_bytes": 11,
+        "error": None,
+        "created_at": "2026-12-21T10:00:00+00:00",
+        "updated_at": "2026-12-21T10:01:00+00:00",
+    }
+
+
+def test_client_resolves_model_and_downloads_nested_file(tmp_path: Path) -> None:
+    progress: list[tuple[int, int | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/api/models":
+            return httpx.Response(200, json={"items": [model_payload()]})
+        if request.method == "GET" and request.url.path == "/api/models/model-1":
+            return httpx.Response(
+                200,
+                json={
+                    **model_payload(),
+                    "files": [
+                        {
+                            "relative_path": "nested/weights.bin",
+                            "object_key": "models/model-1/nested/weights.bin",
+                            "size_bytes": 11,
+                            "content_type": "application/octet-stream",
+                            "etag": "\"etag-value\"",
+                            "uploaded_at": "2026-12-21T10:01:00+00:00",
+                        }
+                    ],
+                },
+            )
+        if (
+            request.method == "GET"
+            and request.url.path == "/api/models/model-1/files/nested/weights.bin"
+        ):
+            return httpx.Response(
+                200,
+                content=b"hello world",
+                headers={
+                    "content-type": "application/octet-stream",
+                    "content-length": "11",
+                    "etag": "\"etag-value\"",
+                },
+            )
+        return httpx.Response(404, json={"detail": "not found"})
+
+    target = tmp_path / "downloads" / "nested" / "weights.bin"
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        details = client.get_model("demo-model")
+        assert details.model.id == "model-1"
+        assert details.files[0].relative_path == "nested/weights.bin"
+
+        written = client.download_file(
+            details.model.id,
+            details.files[0].relative_path,
+            target,
+            on_progress=lambda current, total: progress.append((current, total)),
+        )
+
+    assert written == 11
+    assert target.read_bytes() == b"hello world"
+    assert progress[-1] == (11, 11)
+    assert not target.with_name(".weights.bin.part").exists()
+
+
+def test_client_resumes_partial_download_with_range(tmp_path: Path) -> None:
+    target = tmp_path / "weights.bin"
+    partial = target.with_name(".weights.bin.part")
+    partial.write_bytes(b"hel")
+    received_range: str | None = None
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal received_range
+        received_range = request.headers.get("range")
+        return httpx.Response(
+            206,
+            content=b"lo",
+            headers={
+                "content-length": "2",
+                "content-range": "bytes 3-4/5",
+            },
+        )
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        written = client.download_file(
+            "model-1",
+            "weights.bin",
+            target,
+            expected_size=5,
+        )
+
+    assert received_range == "bytes=3-"
+    assert written == 5
+    assert target.read_bytes() == b"hello"
+    assert not partial.exists()
+
+
+def test_client_uploads_file_with_relative_path(tmp_path: Path) -> None:
+    source = tmp_path / "model.txt"
+    source.write_bytes(b"model-content")
+    captured_body = b""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal captured_body
+        if request.method == "POST" and request.url.path == "/api/models/model-2/files":
+            captured_body = request.read()
+            return httpx.Response(
+                200,
+                json={
+                    "model_id": "model-2",
+                    "relative_path": "nested/model.txt",
+                    "object_key": "models/model-2/nested/model.txt",
+                    "size_bytes": 13,
+                    "etag": "\"etag\"",
+                    "model": model_payload(model_id="model-2", name="created-model"),
+                },
+            )
+        return httpx.Response(404, json={"detail": "not found"})
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        model = client.upload_file("model-2", source, "nested/model.txt")
+
+    assert model is not None
+    assert model.id == "model-2"
+    assert b"nested/model.txt" in captured_body
+    assert b"model-content" in captured_body
+
+
+def test_client_rejects_ambiguous_model_name() -> None:
+    items = [
+        model_payload(model_id="model-a", name="same-name"),
+        model_payload(model_id="model-b", name="same-name"),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/api/models":
+            return httpx.Response(200, json={"items": items})
+        return httpx.Response(404, json={"detail": "not found"})
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(YunZhaiError, match="model-a") as exc_info:
+            client.resolve_model("same-name")
+
+    assert "model-b" in str(exc_info.value)
+
+
+def test_client_download_surfaces_server_error(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": "模型文件不存在"})
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        with pytest.raises(YunZhaiError, match="模型文件不存在"):
+            client.download_file("model-1", "missing.bin", tmp_path / "missing.bin")
+
+
+def test_client_status_returns_health_payload() -> None:
+    expected = {
+        "status": "ok",
+        "mongo": {"ok": True},
+        "s3": {"ok": True, "bucket": "yunzhai", "endpoint": "http://127.0.0.1:9000"},
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/health"
+        return httpx.Response(200, json=expected)
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        assert client.status() == expected
+

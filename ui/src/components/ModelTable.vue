@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router'
+
 import { useClipboard } from '@/composables/useClipboard'
 import type { ModelRecord } from '@/types/yunzhai'
 import {
@@ -36,7 +38,7 @@ function copyModelPrefix(model: ModelRecord) {
 
   <div v-else-if="items.length">
     <div
-      class="hidden grid-cols-[minmax(0,2fr)_74px_94px_94px_78px] gap-3 border-b border-ink/8 bg-[#fbfbf8] px-6 py-2.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-soft/70 sm:grid"
+      class="hidden grid-cols-[minmax(0,2fr)_74px_94px_94px_112px] gap-3 border-b border-ink/8 bg-[#fbfbf8] px-6 py-2.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-soft/70 sm:grid"
     >
       <span>模型</span>
       <span>文件</span>
@@ -49,7 +51,7 @@ function copyModelPrefix(model: ModelRecord) {
       <article
         v-for="model in items"
         :key="model.id"
-        class="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 transition hover:bg-[#fbfbf8] sm:grid-cols-[minmax(0,2fr)_74px_94px_94px_78px] sm:px-6"
+        class="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 transition hover:bg-[#fbfbf8] sm:grid-cols-[minmax(0,2fr)_74px_94px_94px_112px] sm:px-6"
       >
         <div class="flex min-w-0 items-center gap-3.5">
           <span
@@ -86,18 +88,27 @@ function copyModelPrefix(model: ModelRecord) {
           </span>
         </span>
 
-        <button
-          type="button"
-          class="inline-flex items-center justify-center gap-1.5 justify-self-end rounded-lg border border-ink/12 bg-white px-2.5 py-2 text-[10px] font-bold text-ink transition hover:border-ink/25 hover:bg-paper"
-          :title="`s3://${model.bucket}/${model.prefix}/`"
-          @click="copyModelPrefix(model)"
-        >
-          <AppIcon
-            :name="copiedTarget === `model-${model.id}` ? 'check' : 'copy'"
-            class="h-3.5 w-3.5"
-          />
-          路径
-        </button>
+        <div class="flex items-center justify-end gap-1.5">
+          <RouterLink
+            :to="{ name: 'model-detail', params: { modelId: model.id } }"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-ink px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-jade-dark"
+          >
+            <AppIcon name="terminal" class="h-3.5 w-3.5" />
+            命令
+          </RouterLink>
+          <button
+            type="button"
+            class="grid h-8 w-8 place-items-center rounded-lg border border-ink/12 bg-white text-ink transition hover:border-ink/25 hover:bg-paper"
+            :title="`s3://${model.bucket}/${model.prefix}/`"
+            aria-label="复制模型 S3 路径"
+            @click="copyModelPrefix(model)"
+          >
+            <AppIcon
+              :name="copiedTarget === `model-${model.id}` ? 'check' : 'copy'"
+              class="h-3.5 w-3.5"
+            />
+          </button>
+        </div>
       </article>
     </div>
   </div>

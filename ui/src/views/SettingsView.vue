@@ -1,33 +1,267 @@
 <script setup lang="ts">
-import AppIcon from '@/components/AppIcon.vue'
-import { useYunzhai } from '@/composables/useYunzhai'
+import { computed, onMounted, reactive, ref } from 'vue'
 
-const { health, loading, bucketName, mongoConnected, s3Connected, refreshAll } = useYunzhai()
+import { errorMessage } from '@/api/client'
+import { fetchSettings, requestServiceRestart, updateSettings } from '@/api/settings'
+import AppIcon from '@/components/AppIcon.vue'
+import { notify } from '@/composables/useToast'
+import { useYunzhai } from '@/composables/useYunzhai'
+import type { SettingsResponse } from '@/types/yunzhai'
+
+interface SettingsForm {
+  s3_endpoint_url: string
+  s3_access_key: string
+  s3_secret_key: string
+  s3_bucket: string
+  s3_region: string
+  mongo_uri: string
+  mongo_db: string
+  public_endpoint: string
+  cors_origins: string
+}
+
+const inputClass =
+  'h-11 w-full rounded-xl border border-ink/10 bg-white px-3.5 text-xs text-ink outline-none transition placeholder:text-ink-soft/55 focus:border-jade/45 focus:ring-4 focus:ring-jade/10'
+
+const { loading, s3Connected, mongoConnected, refreshAll } = useYunzhai()
+
+const settingsLoading = ref(true)
+const saving = ref(false)
+const restarting = ref(false)
+const restartRequired = ref(false)
+const loadError = ref('')
+const saveError = ref('')
+const saveMessage = ref('')
+const secretConfigured = ref(false)
+
+const busy = computed(() => saving.value || restarting.value)
+
+const form = reactive<SettingsForm>({
+  s3_endpoint_url: '',
+  s3_access_key: '',
+  s3_secret_key: '',
+  s3_bucket: '',
+  s3_region: '',
+  mongo_uri: '',
+  mongo_db: '',
+  public_endpoint: '',
+  cors_origins: '',
+})
+
+function fillForm(data: SettingsResponse) {
+  Object.assign(form, {
+    s3_endpoint_url: data.s3_endpoint_url,
+    s3_access_key: data.s3_access_key,
+    s3_secret_key: '',
+    s3_bucket: data.s3_bucket,
+    s3_region: data.s3_region,
+    mongo_uri: data.mongo_uri,
+    mongo_db: data.mongo_db,
+    public_endpoint: data.public_endpoint,
+    cors_origins: data.cors_origins.join(', '),
+  })
+  secretConfigured.value = data.s3_secret_key_configured
+  restartRequired.value = data.restart_required
+}
+
+function parseCorsOrigins(): string[] {
+  return form.cors_origins
+    .split(/[\n,]/)
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+}
+
+async function loadSettings() {
+  settingsLoading.value = true
+  loadError.value = ''
+  try {
+    fillForm(await fetchSettings())
+  } catch (error) {
+    loadError.value = errorMessage(error, '加载系统设置失败')
+  } finally {
+    settingsLoading.value = false
+  }
+}
+
+function delay(milliseconds: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds))
+}
+
+async function waitForService(): Promise<void> {
+  await delay(1800)
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    try {
+      const response = await fetch('/api/health', { cache: 'no-store' })
+      if (response.ok) return
+    } catch {
+      // 服务重启期间连接会短暂中断。
+    }
+    await delay(600)
+  }
+  throw new Error('服务重启超时，请在服务器上检查进程状态')
+}
+
+async function restartAndWait() {
+  restarting.value = true
+  saveError.value = ''
+  saveMessage.value = '正在重启服务并加载新的 .env 配置...'
+  try {
+    await requestServiceRestart()
+    await waitForService()
+    await refreshAll()
+    restartRequired.value = false
+    saveMessage.value = '服务已重启，新的 .env 配置已经生效。'
+    notify('服务已重启并加载新配置')
+  } catch (error) {
+    saveMessage.value = ''
+    saveError.value = errorMessage(error, '服务重启失败')
+  } finally {
+    restarting.value = false
+  }
+}
+
+async function saveSettings(restartAfterSave = false) {
+  if (busy.value) return
+
+  saving.value = true
+  saveError.value = ''
+  saveMessage.value = ''
+  try {
+    const updated = await updateSettings({
+      s3_endpoint_url: form.s3_endpoint_url.trim(),
+      s3_access_key: form.s3_access_key.trim(),
+      s3_secret_key: form.s3_secret_key.trim() || null,
+      s3_bucket: form.s3_bucket.trim(),
+      s3_region: form.s3_region.trim(),
+      mongo_uri: form.mongo_uri.trim(),
+      mongo_db: form.mongo_db.trim(),
+      public_endpoint: form.public_endpoint.trim() || null,
+      cors_origins: parseCorsOrigins(),
+    })
+    fillForm(updated)
+
+    if (restartAfterSave) {
+      saving.value = false
+      await restartAndWait()
+      return
+    }
+
+    saveMessage.value = updated.restart_required
+      ? '.env 已保存，但当前运行中的服务仍在使用旧配置，请重启服务后生效。'
+      : '.env 已保存，当前运行配置没有变化。'
+    notify('配置已写入 .env')
+  } catch (error) {
+    saveError.value = errorMessage(error, '保存系统设置失败')
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(() => {
+  void loadSettings()
+})
 </script>
 
 <template>
   <div class="space-y-5">
     <section class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <p class="text-[11px] font-medium text-ink-soft">系统 · 运行配置</p>
+        <p class="text-[11px] font-medium text-ink-soft">系统 · .env 配置</p>
         <h1 class="mt-2 font-display text-3xl font-bold tracking-[-0.03em] text-ink sm:text-[34px]">
           系统设置
         </h1>
-        <p class="mt-2 text-sm text-ink-soft">查看当前运行配置，并为后续设置项保留独立入口。</p>
+        <p class="mt-2 text-sm text-ink-soft">
+          修改服务端 .env，用于切换 MongoDB、RustFS 存储桶和局域网命令地址。保存前会验证新连接。
+        </p>
       </div>
 
-      <button
-        type="button"
-        class="inline-flex items-center gap-2 self-start rounded-xl border border-ink/10 bg-white px-4 py-2.5 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:opacity-50 sm:self-auto"
-        :disabled="loading"
-        @click="refreshAll(true)"
-      >
-        <AppIcon name="refresh" class="h-4 w-4 text-ink-soft" />
-        刷新状态
-      </button>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-4 py-2.5 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:opacity-50"
+          :disabled="settingsLoading || busy"
+          @click="loadSettings"
+        >
+          <AppIcon name="refresh" class="h-4 w-4 text-ink-soft" />
+          重新读取
+        </button>
+        <button
+          type="submit"
+          form="settings-form"
+          class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-4 py-2.5 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="settingsLoading || busy"
+        >
+          <AppIcon name="check" class="h-4 w-4" />
+          {{ saving ? '保存中...' : '保存配置' }}
+        </button>
+        <button
+          type="button"
+          class="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+          :disabled="settingsLoading || busy"
+          @click="saveSettings(true)"
+        >
+          <span
+            v-if="restarting"
+            class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/35 border-t-white"
+          />
+          <AppIcon v-else name="refresh" class="h-4 w-4" />
+          {{ restarting ? '重启中...' : '保存并重启' }}
+        </button>
+      </div>
     </section>
 
-    <section class="grid gap-4 lg:grid-cols-3">
+    <div
+      v-if="loadError"
+      class="flex flex-col gap-3 rounded-2xl border border-[#d9aaa0] bg-[#fff8f6] px-4 py-3.5 text-xs text-[#8f3d2e] sm:flex-row sm:items-center sm:justify-between"
+    >
+      <span class="flex items-center gap-2">
+        <AppIcon name="alert" class="h-4 w-4 shrink-0" />
+        {{ loadError }}
+      </span>
+      <button
+        type="button"
+        class="self-start rounded-lg border border-[#d9aaa0] bg-white px-3 py-1.5 font-semibold sm:self-auto"
+        @click="loadSettings"
+      >
+        重试
+      </button>
+    </div>
+
+    <div
+      v-if="saveError"
+      class="flex items-start gap-2.5 rounded-2xl border border-[#d9aaa0] bg-[#fff8f6] px-4 py-3.5 text-xs text-[#8f3d2e]"
+    >
+      <AppIcon name="alert" class="mt-0.5 h-4 w-4 shrink-0" />
+      <span>{{ saveError }}</span>
+    </div>
+
+    <div
+      v-if="saveMessage"
+      class="flex items-start gap-2.5 rounded-2xl border border-jade/20 bg-jade-light px-4 py-3.5 text-xs text-jade"
+    >
+      <AppIcon name="check" class="mt-0.5 h-4 w-4 shrink-0" />
+      <span>{{ saveMessage }}</span>
+    </div>
+
+    <div
+      v-if="restartRequired"
+      class="flex flex-col gap-3 rounded-2xl border border-[#dfc98e] bg-[#fbf5e5] px-4 py-3.5 text-xs text-[#745c20] sm:flex-row sm:items-center sm:justify-between"
+    >
+      <span class="flex items-center gap-2">
+        <AppIcon name="alert" class="h-4 w-4 shrink-0" />
+        .env 已更新，但服务仍在使用启动时加载的配置。
+      </span>
+      <button
+        type="button"
+        class="self-start rounded-lg bg-[#80652a] px-3 py-1.5 font-semibold text-white disabled:opacity-50 sm:self-auto"
+        :disabled="busy"
+        @click="restartAndWait"
+      >
+        重启服务生效
+      </button>
+    </div>
+
+    <section class="grid gap-4 sm:grid-cols-2">
       <article class="rounded-[20px] border border-ink/10 bg-white p-5">
         <div class="flex items-start justify-between gap-3">
           <div>
@@ -36,11 +270,19 @@ const { health, loading, bucketName, mongoConnected, s3Connected, refreshAll } =
             </p>
             <h2 class="mt-2 font-display text-lg font-bold">RustFS</h2>
           </div>
-          <span class="h-2 w-2 rounded-full" :class="s3Connected ? 'bg-[#3c9a76]' : 'bg-seal'" />
+          <span
+            class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold"
+            :class="s3Connected ? 'bg-jade-light text-jade' : 'bg-[#f5e3df] text-[#a84e3a]'"
+          >
+            <span
+              class="h-1.5 w-1.5 rounded-full"
+              :class="s3Connected ? 'bg-jade' : 'bg-seal'"
+            />
+            {{ s3Connected ? '当前连接正常' : '当前连接异常' }}
+          </span>
         </div>
-        <p class="mt-4 truncate font-mono text-[11px] text-ink">s3://{{ bucketName }}</p>
-        <p class="mt-2 truncate text-[10px] text-ink-soft">
-          {{ health?.s3.endpoint || '等待连接' }}
+        <p class="mt-3 text-[11px] leading-5 text-ink-soft">
+          保存前会尝试连接新 Endpoint 并确认目标存储桶可用。
         </p>
       </article>
 
@@ -52,35 +294,198 @@ const { health, loading, bucketName, mongoConnected, s3Connected, refreshAll } =
             </p>
             <h2 class="mt-2 font-display text-lg font-bold">MongoDB</h2>
           </div>
-          <span class="h-2 w-2 rounded-full" :class="mongoConnected ? 'bg-[#3c9a76]' : 'bg-seal'" />
+          <span
+            class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold"
+            :class="
+              mongoConnected ? 'bg-jade-light text-jade' : 'bg-[#f5e3df] text-[#a84e3a]'
+            "
+          >
+            <span
+              class="h-1.5 w-1.5 rounded-full"
+              :class="mongoConnected ? 'bg-jade' : 'bg-seal'"
+            />
+            {{ mongoConnected ? '当前连接正常' : '当前连接异常' }}
+          </span>
         </div>
-        <p class="mt-4 text-[11px] font-semibold text-ink">
-          {{ mongoConnected ? '连接正常' : '连接异常' }}
+        <p class="mt-3 text-[11px] leading-5 text-ink-soft">
+          切换数据库会在重启后读取新数据库中的模型和文件记录。
         </p>
-        <p class="mt-2 text-[10px] text-ink-soft">模型与文件元数据存储</p>
-      </article>
-
-      <article class="rounded-[20px] border border-ink/10 bg-white p-5">
-        <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-ink-soft/65">
-          Upload Mode
-        </p>
-        <h2 class="mt-2 font-display text-lg font-bold">本地文件夹</h2>
-        <p class="mt-4 font-mono text-[11px] text-ink">models/&lt;model-id&gt;/</p>
-        <p class="mt-2 text-[10px] text-ink-soft">逐文件上传，保留内部目录结构</p>
       </article>
     </section>
 
-    <section
-      class="rounded-[22px] border border-dashed border-ink/15 bg-white/60 p-6 text-center sm:p-10"
-    >
-      <span class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-paper text-ink-soft">
-        <AppIcon name="settings" class="h-5 w-5" />
-      </span>
-      <h2 class="mt-4 font-display text-lg font-bold">更多系统设置将在后续迭代加入</h2>
-      <p class="mx-auto mt-2 max-w-xl text-xs leading-6 text-ink-soft">
-        当前连接信息由后端环境变量控制，浏览器端不展示密钥。该页面已预留独立路由，后续可直接增加并发数、上传限制、存储策略等配置项。
-      </p>
-    </section>
+    <form id="settings-form" class="space-y-5" @submit.prevent="saveSettings(false)">
+      <section
+        class="rounded-[22px] border border-ink/10 bg-white p-5 shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)] sm:p-6"
+      >
+        <div>
+          <h2 class="font-display text-xl font-bold tracking-[-0.02em]">RustFS 对象存储</h2>
+          <p class="mt-1 text-xs text-ink-soft">写入 .env 的 S3 兼容接口与模型存储桶配置</p>
+        </div>
+
+        <div class="mt-5 grid gap-4 md:grid-cols-2">
+          <label class="block">
+            <span class="mb-2 block text-[11px] font-semibold text-ink">S3_ENDPOINT_URL</span>
+            <input
+              v-model="form.s3_endpoint_url"
+              type="url"
+              required
+              autocomplete="off"
+              placeholder="http://192.168.31.241:9000"
+              :class="inputClass"
+            />
+          </label>
+
+          <label class="block">
+            <span class="mb-2 block text-[11px] font-semibold text-ink">S3_BUCKET</span>
+            <input
+              v-model="form.s3_bucket"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="yunzhai"
+              :class="inputClass"
+            />
+          </label>
+
+          <label class="block">
+            <span class="mb-2 block text-[11px] font-semibold text-ink">S3_ACCESS_KEY</span>
+            <input
+              v-model="form.s3_access_key"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="RustFS Access Key"
+              :class="inputClass"
+            />
+          </label>
+
+          <label class="block">
+            <span class="mb-2 block text-[11px] font-semibold text-ink">S3_REGION</span>
+            <input
+              v-model="form.s3_region"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="us-east-1"
+              :class="inputClass"
+            />
+          </label>
+
+          <label class="block md:col-span-2">
+            <span class="mb-2 flex items-center justify-between gap-3 text-[11px] font-semibold text-ink">
+              <span>S3_SECRET_KEY</span>
+              <span
+                v-if="secretConfigured"
+                class="rounded-full bg-jade-light px-2 py-0.5 text-[9px] font-bold text-jade"
+              >
+                已配置
+              </span>
+            </span>
+            <input
+              v-model="form.s3_secret_key"
+              type="password"
+              autocomplete="new-password"
+              :placeholder="secretConfigured ? '留空保持不变，输入新值可替换' : '输入 Secret Key'"
+              :class="inputClass"
+            />
+            <span class="mt-1.5 block text-[10px] text-ink-soft">
+              现有 Secret Key 不会回传到浏览器，留空表示继续使用 .env 中的原值。
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <section
+        class="rounded-[22px] border border-ink/10 bg-white p-5 shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)] sm:p-6"
+      >
+        <div>
+          <h2 class="font-display text-xl font-bold tracking-[-0.02em]">MongoDB 元数据</h2>
+          <p class="mt-1 text-xs text-ink-soft">修改后重启服务并切换模型记录所在数据库</p>
+        </div>
+
+        <div class="mt-5 grid gap-4 md:grid-cols-[minmax(0,1.5fr)_minmax(220px,0.7fr)]">
+          <label class="block">
+            <span class="mb-2 block text-[11px] font-semibold text-ink">MONGO_URI</span>
+            <input
+              v-model="form.mongo_uri"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="mongodb://192.168.31.131:27017/"
+              :class="inputClass"
+            />
+          </label>
+
+          <label class="block">
+            <span class="mb-2 block text-[11px] font-semibold text-ink">MONGO_DB</span>
+            <input
+              v-model="form.mongo_db"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="yunzhai"
+              :class="inputClass"
+            />
+          </label>
+        </div>
+      </section>
+
+      <section
+        class="rounded-[22px] border border-ink/10 bg-white p-5 shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)] sm:p-6"
+      >
+        <div>
+          <h2 class="font-display text-xl font-bold tracking-[-0.02em]">访问地址与 CORS</h2>
+          <p class="mt-1 text-xs text-ink-soft">控制浏览器生成的 CLI 地址和允许跨域访问的前端地址</p>
+        </div>
+
+        <div class="mt-5 grid gap-4">
+          <label class="block">
+            <span class="mb-2 block text-[11px] font-semibold text-ink">
+              YUNZHAI_PUBLIC_ENDPOINT
+            </span>
+            <input
+              v-model="form.public_endpoint"
+              type="url"
+              autocomplete="off"
+              placeholder="http://192.168.31.241:8000"
+              :class="inputClass"
+            />
+            <span class="mt-1.5 block text-[10px] leading-5 text-ink-soft">
+              留空时自动探测本机局域网 IP。多网卡或容器部署时，建议明确填写其他电脑可访问的地址。
+            </span>
+          </label>
+
+          <label class="block">
+            <span class="mb-2 block text-[11px] font-semibold text-ink">CORS_ORIGINS</span>
+            <input
+              v-model="form.cors_origins"
+              type="text"
+              autocomplete="off"
+              placeholder="http://localhost:5173, http://127.0.0.1:5173"
+              :class="inputClass"
+            />
+            <span class="mt-1.5 block text-[10px] leading-5 text-ink-soft">
+              多个地址用逗号分隔。重启服务后生效。
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <div
+        class="flex flex-col gap-3 rounded-2xl border border-ink/10 bg-[#fbfbf8] px-4 py-3.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+      >
+        <span class="text-ink-soft">
+          配置会写入服务器本地 .env，文件权限设为 600，不会写入 Git。
+        </span>
+        <button
+          type="submit"
+          class="inline-flex items-center justify-center gap-2 self-start rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-jade-dark disabled:opacity-50 sm:self-auto"
+          :disabled="saving || settingsLoading || loading"
+        >
+          <AppIcon name="check" class="h-4 w-4" />
+          {{ saving ? '保存中...' : '保存到 .env' }}
+        </button>
+      </div>
+    </form>
   </div>
 </template>
-

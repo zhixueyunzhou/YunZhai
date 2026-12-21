@@ -26,7 +26,7 @@ import { notify } from '@/composables/useToast'
           </span>
           <h2 class="mt-3 font-display text-xl font-bold text-ink">访问凭证管理尚未接入</h2>
           <p class="mt-2 text-sm leading-6 text-ink-soft">
-            当前版本只运行本地模型上传流程，RustFS 凭证由后端环境变量提供，不会下发到浏览器。后续可以在这里迭代用户凭证、CLI Token 与访问权限。
+            当前版本通过 yunzhai CLI 上传和下载模型，浏览器只读查看模型与命令。RustFS 凭证由后端环境变量提供，不会下发到浏览器；后续可以在这里迭代用户凭证、CLI Token 与访问权限。
           </p>
           <button
             type="button"
