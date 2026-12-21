@@ -131,6 +131,7 @@ def test_client_uploads_file_with_relative_path(tmp_path: Path) -> None:
     source = tmp_path / "model.txt"
     source.write_bytes(b"model-content")
     captured_body = b""
+    progress: list[tuple[int, int | None]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal captured_body
@@ -153,12 +154,18 @@ def test_client_uploads_file_with_relative_path(tmp_path: Path) -> None:
         endpoint="http://yunzhai.test",
         transport=httpx.MockTransport(handler),
     ) as client:
-        model = client.upload_file("model-2", source, "nested/model.txt")
+        model = client.upload_file(
+            "model-2",
+            source,
+            "nested/model.txt",
+            on_progress=lambda current, total: progress.append((current, total)),
+        )
 
     assert model is not None
     assert model.id == "model-2"
     assert b"nested/model.txt" in captured_body
     assert b"model-content" in captured_body
+    assert progress[-1] == (13, 13)
 
 
 def test_client_rejects_ambiguous_model_name() -> None:

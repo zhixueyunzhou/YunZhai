@@ -16,6 +16,27 @@ DEFAULT_ENDPOINT = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT = 300.0
 
 
+class _ProgressFile:
+    def __init__(
+        self,
+        handle: Any,
+        total: int | None,
+        on_progress: Callable[[int, int | None], None],
+    ) -> None:
+        self._handle = handle
+        self._total = total
+        self._on_progress = on_progress
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._handle.read(size)
+        if chunk:
+            self._on_progress(int(self._handle.tell()), self._total)
+        return chunk
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._handle, name)
+
+
 class YunZhaiError(RuntimeError):
     """云斋客户端或服务端操作失败。"""
 
@@ -266,17 +287,25 @@ class YunZhaiClient:
         model_id: str,
         local_path: Path,
         relative_path: str,
+        *,
+        on_progress: Callable[[int, int | None], None] | None = None,
     ) -> ModelInfo | None:
         path = Path(local_path)
         content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
 
         try:
+            total_bytes = path.stat().st_size
             with path.open("rb") as handle:
+                file_object: Any = (
+                    _ProgressFile(handle, total_bytes, on_progress)
+                    if on_progress is not None
+                    else handle
+                )
                 payload = self._request_json(
                     "POST",
                     f"/api/models/{quote(model_id, safe='')}/files",
                     data={"relative_path": relative_path},
-                    files={"file": (path.name, handle, content_type)},
+                    files={"file": (path.name, file_object, content_type)},
                 )
         except OSError as exc:
             raise YunZhaiError(f"无法读取本地文件 {path}：{exc}") from exc

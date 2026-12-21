@@ -79,6 +79,11 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="name",
         help="仓库 ID（命名空间/仓库名）；默认取文件夹路径最后两级",
     )
+    upload.add_argument(
+        "--no-progress",
+        action="store_true",
+        help="隐藏上传进度条",
+    )
     _add_runtime_options(upload)
     upload.set_defaults(handler=_run_upload, _parser=upload)
 
@@ -311,6 +316,7 @@ def _run_upload(args: argparse.Namespace) -> int:
             raise YunZhaiError(str(exc)) from exc
 
     total_bytes = sum(path.stat().st_size for path in files)
+    show_progress = _progress_enabled(args)
     with _client_from_args(args) as client:
         model = client.create_model(model_name, folder.name)
         print(f"已创建仓库：{model.name}")
@@ -322,7 +328,27 @@ def _run_upload(args: argparse.Namespace) -> int:
                     f"[{index}/{len(files)}] 上传 {relative_path} "
                     f"({_format_bytes(path.stat().st_size)})"
                 )
-                client.upload_file(model.id, path, relative_path)
+                progress = None
+                if show_progress:
+                    progress = _new_progress_bar(
+                        total=path.stat().st_size,
+                        description=_shorten(relative_path, 36),
+                    )
+
+                def on_progress(current: int, _total: int | None) -> None:
+                    if progress is not None:
+                        progress.update(max(0, current - progress.n))
+
+                try:
+                    client.upload_file(
+                        model.id,
+                        path,
+                        relative_path,
+                        on_progress=on_progress if progress is not None else None,
+                    )
+                finally:
+                    if progress is not None:
+                        progress.close()
             completed = client.complete_model(model.id)
         except Exception as exc:
             try:
@@ -346,6 +372,31 @@ def _safe_destination_path(name: str) -> Path:
 
 def _progress_enabled(args: argparse.Namespace) -> bool:
     return not args.no_progress and sys.stderr.isatty()
+
+
+def _new_progress_bar(
+    *,
+    total: int,
+    description: str,
+    initial: int = 0,
+) -> tqdm:
+    return tqdm(
+        total=total,
+        initial=initial,
+        desc=description,
+        unit="B",
+        unit_scale=True,
+        unit_divisor=1024,
+        dynamic_ncols=True,
+        mininterval=0.1,
+        miniters=1,
+        leave=True,
+        file=sys.stderr,
+        bar_format=(
+            "{desc}: {percentage:3.0f}%|{bar}| "
+            "{n_fmt}/{total_fmt} [{elapsed}<{remaining}, {rate_fmt}]"
+        ),
+    )
 
 
 def _run_download(args: argparse.Namespace) -> int:
@@ -394,22 +445,10 @@ def _run_download(args: argparse.Namespace) -> int:
                         initial = min(partial_file.stat().st_size, item.size_bytes)
                     except OSError:
                         initial = 0
-                progress = tqdm(
+                progress = _new_progress_bar(
                     total=item.size_bytes,
+                    description=_shorten(item.relative_path, 36),
                     initial=initial,
-                    desc=_shorten(item.relative_path, 36),
-                    unit="B",
-                    unit_scale=True,
-                    unit_divisor=1024,
-                    dynamic_ncols=True,
-                    mininterval=0.1,
-                    miniters=1,
-                    leave=True,
-                    file=sys.stderr,
-                    bar_format=(
-                        "{desc}: {percentage:3.0f}%|{bar}| "
-                        "{n_fmt}/{total_fmt} [{elapsed}<{remaining}, {rate_fmt}]"
-                    ),
                 )
 
             def on_progress(current: int, _total: int | None) -> None:

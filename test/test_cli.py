@@ -64,6 +64,8 @@ def test_cli_upload_folder_uploads_nested_files(
             model_id: str,
             local_path: Path,
             relative_path: str,
+            *,
+            on_progress: Any = None,
         ) -> ModelInfo:
             calls["uploaded"].append((model_id, local_path, relative_path))
             return make_model(
@@ -128,6 +130,8 @@ def test_cli_upload_normalizes_explicit_repo_id(
             model_id: str,
             local_path: Path,
             relative_path: str,
+            *,
+            on_progress: Any = None,
         ) -> ModelInfo:
             return make_model(name="Qwen/Qwen3.5-0.8B", file_count=1)
 
@@ -170,6 +174,78 @@ def test_cli_upload_rejects_repo_id_without_namespace(
 
     assert exit_code == 1
     assert "命名空间/仓库名" in capsys.readouterr().err
+
+
+def test_cli_upload_updates_tqdm_progress(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    folder = tmp_path / "Qwen" / "Qwen3.5-0.8B"
+    folder.mkdir(parents=True)
+    (folder / "weights.bin").write_bytes(b"0123456789")
+    progress_bars: list[Any] = []
+
+    class FakeProgress:
+        def __init__(self, **kwargs: Any) -> None:
+            self.total = kwargs["total"]
+            self.initial = kwargs.get("initial", 0)
+            self.desc = kwargs.get("desc", "")
+            self.n = self.initial
+            self.updates: list[int] = []
+            self.closed = False
+            progress_bars.append(self)
+
+        def update(self, amount: int) -> None:
+            self.updates.append(amount)
+            self.n += amount
+
+        def close(self) -> None:
+            self.closed = True
+
+    class FakeClient:
+        def __init__(self, endpoint: str | None = None) -> None:
+            return None
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def create_model(self, name: str, source_folder: str) -> ModelInfo:
+            return make_model(name=name)
+
+        def upload_file(
+            self,
+            model_id: str,
+            local_path: Path,
+            relative_path: str,
+            *,
+            on_progress: Any = None,
+        ) -> ModelInfo:
+            if on_progress:
+                on_progress(4, 10)
+                on_progress(10, 10)
+            return make_model(name="Qwen/Qwen3.5-0.8B", file_count=1, size_bytes=10)
+
+        def complete_model(self, model_id: str) -> ModelInfo:
+            return make_model(name="Qwen/Qwen3.5-0.8B", file_count=1, size_bytes=10)
+
+        def fail_model(self, model_id: str, reason: str) -> ModelInfo:
+            return make_model(model_id=model_id, status="failed")
+
+    monkeypatch.setattr(cli, "YunZhaiClient", FakeClient)
+    monkeypatch.setattr(cli, "tqdm", FakeProgress)
+    monkeypatch.setattr(cli, "_progress_enabled", lambda _args: True)
+
+    exit_code = cli.main(["upload", str(folder)])
+
+    assert exit_code == 0
+    assert len(progress_bars) == 1
+    assert progress_bars[0].total == 10
+    assert progress_bars[0].n == 10
+    assert progress_bars[0].updates == [4, 6]
+    assert progress_bars[0].closed is True
 
 
 def test_cli_pull_alias_downloads_to_local_dir(

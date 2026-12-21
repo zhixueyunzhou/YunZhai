@@ -55,7 +55,7 @@ yunzhai download Qwen/Qwen3.5-0.8B ./models/Qwen3.5-0.8B --endpoint http://192.1
 
 | 命令 | 别名 | 说明 |
 | --- | --- | --- |
-| `yunzhai upload FOLDER` | `push` | 递归上传本地模型目录，支持 `--repo-id` |
+| `yunzhai upload FOLDER` | `push` | 递归上传本地模型目录，显示进度条，支持 `--repo-id` 和 `--no-progress` |
 | `yunzhai download MODEL [DESTINATION]` | `pull` | 下载模型，保留目录结构并支持断点续传 |
 | `yunzhai list` | `ls` | 列出模型，支持 `--search`、`--status`、`--json` |
 | `yunzhai info MODEL` | | 查看模型详情和文件列表 |
