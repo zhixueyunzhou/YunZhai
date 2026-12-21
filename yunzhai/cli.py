@@ -17,7 +17,7 @@ from .client import (
     YunZhaiClient,
     YunZhaiError,
 )
-from .naming import normalize_repo_id
+from .naming import normalize_repo_id, normalize_repo_reference
 
 
 def _format_bytes(size: int) -> str:
@@ -318,6 +318,23 @@ def _run_upload(args: argparse.Namespace) -> int:
     total_bytes = sum(path.stat().st_size for path in files)
     show_progress = _progress_enabled(args)
     with _client_from_args(args) as client:
+        existing = next(
+            (
+                model
+                for model in client.list_models()
+                if normalize_repo_reference(model.name).casefold()
+                == model_name.casefold()
+            ),
+            None,
+        )
+        if existing is not None:
+            if existing.status != "failed":
+                raise YunZhaiError(
+                    f"仓库已存在：{existing.name}（状态：{existing.status}）"
+                )
+            print(f"已清理上一次失败记录：{existing.name}")
+            client.delete_model(existing.id, existing.name)
+
         model = client.create_model(model_name, folder.name)
         print(f"已创建仓库：{model.name}")
 

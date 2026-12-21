@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import mimetypes
 import os
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -16,6 +17,9 @@ from .naming import normalize_repo_id, normalize_repo_reference
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:8000"
 DEFAULT_TIMEOUT = 300.0
+UPLOAD_CONNECT_TIMEOUT = 60.0
+UPLOAD_MAX_ATTEMPTS = 4
+UPLOAD_RETRY_BASE_DELAY = 1.0
 
 
 class _ProgressReader:
@@ -214,7 +218,11 @@ class YunZhaiClient:
             follow_redirects=True,
         )
         self._upload_client = httpx.Client(
-            timeout=httpx.Timeout(self.timeout, connect=10.0),
+            timeout=httpx.Timeout(
+                self.timeout,
+                connect=UPLOAD_CONNECT_TIMEOUT,
+                pool=UPLOAD_CONNECT_TIMEOUT,
+            ),
             headers={"User-Agent": "yunzhai-cli"},
             transport=transport,
             follow_redirects=True,
@@ -303,32 +311,79 @@ class YunZhaiClient:
             raise YunZhaiError("云斋服务返回的数据格式不正确")
         return payload
 
-    def _upload_request(
-        self,
-        method: str,
-        url: str,
-        **kwargs: Any,
-    ) -> httpx.Response:
-        try:
-            response = self._upload_client.request(method, url, **kwargs)
-        except httpx.HTTPError as exc:
-            raise YunZhaiError(f"无法直传 RustFS：{exc}") from exc
-
-        if response.is_success:
-            return response
-
+    @staticmethod
+    def _upload_response_error(
+        response: httpx.Response,
+        label: str,
+    ) -> YunZhaiError:
         detail = response.text.strip()
         try:
             payload = response.json()
         except ValueError:
             payload = None
         if isinstance(payload, dict):
-            detail = self._response_detail(response)
+            detail = YunZhaiClient._response_detail(response)
         detail = detail[:500]
         suffix = f"：{detail}" if detail else ""
-        raise YunZhaiError(
-            f"RustFS 上传失败（HTTP {response.status_code}）{suffix}"
+        return YunZhaiError(
+            f"RustFS {label}失败（HTTP {response.status_code}）{suffix}"
         )
+
+    def _put_to_upload_url(
+        self,
+        url: str,
+        *,
+        open_content: Callable[[Callable[[int], None]], tuple[Any, Any]],
+        label: str,
+        headers: dict[str, str] | None = None,
+        on_attempt_start: Callable[[], None] | None = None,
+        on_attempt_progress: Callable[[int], None] | None = None,
+    ) -> httpx.Response:
+        last_error: httpx.TransportError | None = None
+        for attempt in range(1, UPLOAD_MAX_ATTEMPTS + 1):
+            if on_attempt_start is not None:
+                on_attempt_start()
+            attempt_bytes = 0
+
+            def on_chunk(amount: int) -> None:
+                nonlocal attempt_bytes
+                attempt_bytes += amount
+                if on_attempt_progress is not None:
+                    on_attempt_progress(attempt_bytes)
+
+            handle, content = open_content(on_chunk)
+            try:
+                response = self._upload_client.put(
+                    url,
+                    content=content,
+                    headers=headers,
+                )
+            except httpx.TransportError as exc:
+                last_error = exc
+                if attempt < UPLOAD_MAX_ATTEMPTS:
+                    time.sleep(UPLOAD_RETRY_BASE_DELAY * (2 ** (attempt - 1)))
+                    continue
+                break
+            finally:
+                handle.close()
+
+            if response.is_success:
+                return response
+
+            retryable_status = response.status_code in {408, 429} or (
+                response.status_code >= 500
+            )
+            if retryable_status and attempt < UPLOAD_MAX_ATTEMPTS:
+                time.sleep(UPLOAD_RETRY_BASE_DELAY * (2 ** (attempt - 1)))
+                continue
+            raise self._upload_response_error(response, label)
+
+        error_type = type(last_error).__name__ if last_error else "未知错误"
+        detail = f"：{last_error}" if last_error else ""
+        raise YunZhaiError(
+            f"RustFS {label}超时或网络异常，已重试 {UPLOAD_MAX_ATTEMPTS} 次"
+            f"（{error_type}{detail}）"
+        ) from last_error
 
     def status(self) -> dict[str, Any]:
         return self._request_json("GET", "/api/health")
@@ -413,6 +468,19 @@ class YunZhaiClient:
         )
         return ModelInfo.from_payload(payload)
 
+    def delete_model(
+        self,
+        reference: str,
+        confirm_name: str | None = None,
+    ) -> dict[str, Any]:
+        model = self.resolve_model(reference)
+        payload = self._request_json(
+            "DELETE",
+            f"/api/models/{quote(model.id, safe='')}",
+            json={"confirm_name": confirm_name or model.name},
+        )
+        return payload
+
     def _abort_file_upload(self, model_id: str, upload_token: str) -> None:
         response = self._request(
             "DELETE",
@@ -465,32 +533,39 @@ class YunZhaiClient:
             if grant.mode == "single":
                 if not grant.url:
                     raise YunZhaiError("云斋服务未返回上传地址")
-                uploaded_bytes = 0
-                progress_lock = Lock()
+                progress_cap = max(0, total_bytes - 1) if total_bytes else 0
 
-                def on_chunk(amount: int) -> None:
-                    nonlocal uploaded_bytes
-                    with progress_lock:
-                        uploaded_bytes += amount
-                        if on_progress is not None:
-                            on_progress(min(uploaded_bytes, total_bytes), total_bytes)
+                def on_attempt_progress(attempt_bytes: int) -> None:
+                    if on_progress is not None:
+                        on_progress(
+                            min(attempt_bytes, progress_cap),
+                            total_bytes,
+                        )
+
+                def open_single_content(
+                    on_chunk: Callable[[int], None],
+                ) -> tuple[Any, Any]:
+                    handle = path.open("rb")
+                    stream = _ProgressReader(
+                        handle,
+                        start=0,
+                        length=total_bytes,
+                        on_chunk=on_chunk,
+                    )
+                    return handle, stream
 
                 try:
-                    with path.open("rb") as handle:
-                        stream = _ProgressReader(
-                            handle,
-                            start=0,
-                            length=total_bytes,
-                            on_chunk=on_chunk,
-                        )
-                        self._upload_request(
-                            "PUT",
-                            grant.url,
-                            content=stream,
-                            headers={"Content-Type": grant.content_type},
-                        )
+                    self._put_to_upload_url(
+                        grant.url,
+                        open_content=open_single_content,
+                        label="文件上传",
+                        headers={"Content-Type": grant.content_type},
+                        on_attempt_progress=on_attempt_progress,
+                    )
                 except OSError as exc:
                     raise YunZhaiError(f"无法读取本地文件 {path}：{exc}") from exc
+                if on_progress is not None:
+                    on_progress(total_bytes, total_bytes)
                 parts_payload: list[dict[str, Any]] = []
             elif grant.mode == "multipart":
                 parts_payload = self._upload_multipart_parts(
@@ -545,35 +620,65 @@ class YunZhaiClient:
             raise YunZhaiError("云斋服务返回的分片总大小与文件大小不一致")
 
         progress_lock = Lock()
-        uploaded_bytes = 0
+        completed_by_part = {part.part_number: 0 for part, _ in jobs}
+        active_by_part = {part.part_number: 0 for part, _ in jobs}
+        last_reported = 0
 
-        def on_chunk(amount: int) -> None:
-            nonlocal uploaded_bytes
-            with progress_lock:
-                uploaded_bytes += amount
+        def report_progress(*, final: bool = False) -> None:
+            nonlocal last_reported
+            if final:
+                current = grant.size_bytes
+            else:
+                progress_cap = max(0, grant.size_bytes - 1)
+                current = min(
+                    sum(completed_by_part.values())
+                    + sum(active_by_part.values()),
+                    progress_cap,
+                )
+            if final or current > last_reported:
+                last_reported = current
                 if on_progress is not None:
-                    on_progress(
-                        min(uploaded_bytes, grant.size_bytes),
-                        grant.size_bytes,
-                    )
+                    on_progress(current, grant.size_bytes)
 
         def upload_part(job: tuple[UploadPartGrant, int]) -> dict[str, Any]:
             part, start = job
+
+            def on_attempt_start() -> None:
+                with progress_lock:
+                    active_by_part[part.part_number] = 0
+
+            def on_attempt_progress(attempt_bytes: int) -> None:
+                with progress_lock:
+                    active_by_part[part.part_number] = attempt_bytes
+                    report_progress()
+
+            def open_part_content(
+                on_chunk: Callable[[int], None],
+            ) -> tuple[Any, Any]:
+                handle = path.open("rb")
+                stream = _ProgressReader(
+                    handle,
+                    start=start,
+                    length=part.size_bytes,
+                    on_chunk=on_chunk,
+                )
+                return handle, stream
+
             try:
-                with path.open("rb") as handle:
-                    stream = _ProgressReader(
-                        handle,
-                        start=start,
-                        length=part.size_bytes,
-                        on_chunk=on_chunk,
-                    )
-                    response = self._upload_request(
-                        "PUT",
-                        part.url,
-                        content=stream,
-                    )
+                response = self._put_to_upload_url(
+                    part.url,
+                    open_content=open_part_content,
+                    label=f"分片 {part.part_number}/{len(grant.parts)} 上传",
+                    on_attempt_start=on_attempt_start,
+                    on_attempt_progress=on_attempt_progress,
+                )
             except OSError as exc:
                 raise YunZhaiError(f"无法读取本地文件 {path}：{exc}") from exc
+
+            with progress_lock:
+                completed_by_part[part.part_number] = part.size_bytes
+                active_by_part[part.part_number] = 0
+                report_progress()
 
             etag = response.headers.get("etag")
             if not etag:
@@ -591,6 +696,9 @@ class YunZhaiClient:
         else:
             with ThreadPoolExecutor(max_workers=worker_count) as executor:
                 results = list(executor.map(upload_part, jobs))
+
+        with progress_lock:
+            report_progress(final=True)
 
         return sorted(results, key=lambda item: item["part_number"])
 

@@ -55,6 +55,9 @@ def test_cli_upload_folder_uploads_nested_files(
         def __exit__(self, *_: object) -> None:
             return None
 
+        def list_models(self) -> list[ModelInfo]:
+            return []
+
         def create_model(self, name: str, source_folder: str) -> ModelInfo:
             calls["create"] = (name, source_folder)
             return make_model(name=name)
@@ -121,6 +124,9 @@ def test_cli_upload_normalizes_explicit_repo_id(
         def __exit__(self, *_: object) -> None:
             return None
 
+        def list_models(self) -> list[ModelInfo]:
+            return []
+
         def create_model(self, name: str, source_folder: str) -> ModelInfo:
             calls["create"] = (name, source_folder)
             return make_model(name=name)
@@ -156,6 +162,77 @@ def test_cli_upload_normalizes_explicit_repo_id(
 
     assert exit_code == 0
     assert calls["create"] == ("Qwen/Qwen3.5-0.8B", "local-model")
+
+
+def test_cli_upload_replaces_failed_repository(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "Qwen" / "Qwen3.5-0.8B"
+    folder.mkdir(parents=True)
+    (folder / "config.json").write_text("{}")
+    calls: dict[str, Any] = {}
+    failed_model = make_model(
+        model_id="failed-model",
+        name="Qwen/Qwen3.5-0.8B",
+        status="failed",
+    )
+
+    class FakeClient:
+        def __init__(self, endpoint: str | None = None) -> None:
+            return None
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def list_models(self) -> list[ModelInfo]:
+            return [failed_model]
+
+        def delete_model(
+            self,
+            reference: str,
+            confirm_name: str | None = None,
+        ) -> dict[str, Any]:
+            calls["deleted"] = (reference, confirm_name)
+            return {"id": reference, "name": confirm_name, "deleted_objects": 2}
+
+        def create_model(self, name: str, source_folder: str) -> ModelInfo:
+            calls["create"] = (name, source_folder)
+            return make_model(model_id="model-new", name=name)
+
+        def upload_file(
+            self,
+            model_id: str,
+            local_path: Path,
+            relative_path: str,
+            *,
+            on_progress: Any = None,
+        ) -> ModelInfo:
+            return make_model(model_id=model_id, name="Qwen/Qwen3.5-0.8B", file_count=1)
+
+        def complete_model(self, model_id: str) -> ModelInfo:
+            return make_model(
+                model_id=model_id,
+                name="Qwen/Qwen3.5-0.8B",
+                file_count=1,
+                size_bytes=2,
+            )
+
+        def fail_model(self, model_id: str, reason: str) -> ModelInfo:
+            return make_model(model_id=model_id, status="failed")
+
+    monkeypatch.setattr(cli, "YunZhaiClient", FakeClient)
+
+    exit_code = cli.main(["upload", str(folder)])
+
+    assert exit_code == 0
+    assert calls["deleted"] == ("failed-model", "Qwen/Qwen3.5-0.8B")
+    assert calls["create"] == ("Qwen/Qwen3.5-0.8B", "Qwen3.5-0.8B")
+    assert "已清理上一次失败记录：Qwen/Qwen3.5-0.8B" in capsys.readouterr().out
 
 
 def test_cli_upload_rejects_repo_id_without_namespace(
@@ -211,6 +288,9 @@ def test_cli_upload_updates_tqdm_progress(
 
         def __exit__(self, *_: object) -> None:
             return None
+
+        def list_models(self) -> list[ModelInfo]:
+            return []
 
         def create_model(self, name: str, source_folder: str) -> ModelInfo:
             return make_model(name=name)

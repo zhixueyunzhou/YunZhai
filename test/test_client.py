@@ -304,7 +304,11 @@ def test_client_uploads_large_file_with_presigned_multipart_parts(
     assert progress[-1] == (10, 10)
 
 
-def test_client_aborts_multipart_upload_after_rustfs_error(tmp_path: Path) -> None:
+def test_client_aborts_multipart_upload_after_rustfs_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("yunzhai.client.time.sleep", lambda _: None)
     source = tmp_path / "weights.bin"
     source.write_bytes(b"abc")
     aborted = False
@@ -351,10 +355,85 @@ def test_client_aborts_multipart_upload_after_rustfs_error(tmp_path: Path) -> No
         endpoint="http://yunzhai.test",
         transport=httpx.MockTransport(handler),
     ) as client:
-        with pytest.raises(YunZhaiError, match="RustFS 上传失败"):
+        with pytest.raises(YunZhaiError, match="分片 1/1 上传失败"):
             client.upload_file("model-2", source, "weights.bin")
 
     assert aborted is True
+
+
+def test_client_retries_transient_rustfs_timeout(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("yunzhai.client.time.sleep", lambda _: None)
+    source = tmp_path / "weights.bin"
+    source.write_bytes(b"abc")
+    attempts = 0
+    lock = Lock()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        if (
+            request.method == "POST"
+            and request.url.path == "/api/models/model-2/file-uploads"
+        ):
+            return httpx.Response(
+                200,
+                json={
+                    "upload_token": "upload-token-retry",
+                    "mode": "multipart",
+                    "relative_path": "weights.bin",
+                    "object_key": "models/model-2/weights.bin",
+                    "size_bytes": 3,
+                    "content_type": "application/octet-stream",
+                    "url": None,
+                    "parts": [
+                        {
+                            "part_number": 1,
+                            "size_bytes": 3,
+                            "url": "http://rustfs.test/upload/part-1",
+                        }
+                    ],
+                    "expires_in": 21600,
+                },
+            )
+        if request.method == "PUT" and request.url.host == "rustfs.test":
+            with lock:
+                attempts += 1
+                attempt = attempts
+            if attempt == 1:
+                raise httpx.ConnectTimeout("timed out")
+            assert request.read() == b"abc"
+            return httpx.Response(200, headers={"etag": "\"etag-retry\""})
+        if (
+            request.method == "POST"
+            and request.url.path
+            == "/api/models/model-2/file-uploads/upload-token-retry/complete"
+        ):
+            assert json.loads(request.read())["parts"] == [
+                {"part_number": 1, "etag": "\"etag-retry\""}
+            ]
+            return httpx.Response(
+                200,
+                json={
+                    "model_id": "model-2",
+                    "relative_path": "weights.bin",
+                    "object_key": "models/model-2/weights.bin",
+                    "size_bytes": 3,
+                    "etag": "\"etag-retry\"",
+                    "model": model_payload(model_id="model-2", name="created-model"),
+                },
+            )
+        return httpx.Response(404, json={"detail": "not found"})
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        model = client.upload_file("model-2", source, "weights.bin")
+
+    assert model is not None
+    assert attempts == 2
 
 
 def test_client_rejects_ambiguous_model_name() -> None:
@@ -416,6 +495,41 @@ def test_client_normalizes_repo_id_when_creating_model() -> None:
 
     assert model.name == "Qwen/Qwen3.5-0.8B"
     assert captured["body"]["name"] == "Qwen/Qwen3.5-0.8B"
+
+
+def test_client_deletes_model_with_repository_confirmation() -> None:
+    captured: dict[str, Any] = {}
+    item = model_payload(
+        model_id="model-qwen",
+        name="Qwen/Qwen3.5-0.8B",
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/api/models":
+            return httpx.Response(200, json={"items": [item]})
+        if (
+            request.method == "DELETE"
+            and request.url.path == "/api/models/model-qwen"
+        ):
+            captured["body"] = json.loads(request.read())
+            return httpx.Response(
+                200,
+                json={
+                    "id": "model-qwen",
+                    "name": "Qwen/Qwen3.5-0.8B",
+                    "deleted_objects": 15,
+                },
+            )
+        return httpx.Response(404, json={"detail": "not found"})
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        result = client.delete_model("Qwen/Qwen3.5-0.8B")
+
+    assert captured["body"] == {"confirm_name": "Qwen/Qwen3.5-0.8B"}
+    assert result["deleted_objects"] == 15
 
 
 def test_client_download_surfaces_server_error(tmp_path: Path) -> None:
