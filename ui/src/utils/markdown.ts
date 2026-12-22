@@ -980,7 +980,11 @@ const TAG_ATTRIBUTES: Record<string, Set<string>> = {
   code: new Set(['data-lang']),
 }
 
-function resolveModelUrl(rawValue: string, modelId: string): string | null {
+function resolveModelUrl(
+  rawValue: string,
+  modelId: string,
+  resourceType: 'model' | 'database',
+): string | null {
   const value = rawValue.trim()
   if (!value) return null
   if (value.startsWith('#')) return value
@@ -995,10 +999,16 @@ function resolveModelUrl(rawValue: string, modelId: string): string | null {
     .split('/')
     .map((segment) => encodeURIComponent(segment))
     .join('/')
-  return `/api/models/${encodeURIComponent(modelId)}/files/${encodedPath}`
+  const endpoint = resourceType === 'database' ? 'databases' : 'models'
+  return `/api/${endpoint}/${encodeURIComponent(modelId)}/files/${encodedPath}`
 }
 
-function sanitizeNode(node: Node, modelId: string, documentRef: Document): Node | null {
+function sanitizeNode(
+  node: Node,
+  modelId: string,
+  resourceType: 'model' | 'database',
+  documentRef: Document,
+): Node | null {
   if (node.nodeType === Node.TEXT_NODE) {
     return documentRef.createTextNode(node.textContent ?? '')
   }
@@ -1013,7 +1023,7 @@ function sanitizeNode(node: Node, modelId: string, documentRef: Document): Node 
   if (!ALLOWED_TAGS.has(tag)) {
     const fragment = documentRef.createDocumentFragment()
     for (const child of Array.from(element.childNodes)) {
-      const sanitized = sanitizeNode(child, modelId, documentRef)
+      const sanitized = sanitizeNode(child, modelId, resourceType, documentRef)
       if (sanitized) fragment.append(sanitized)
     }
     return fragment
@@ -1033,7 +1043,7 @@ function sanitizeNode(node: Node, modelId: string, documentRef: Document): Node 
       continue
     }
     if (name === 'href' || name === 'src') {
-      const resolved = resolveModelUrl(attribute.value, modelId)
+      const resolved = resolveModelUrl(attribute.value, modelId, resourceType)
       if (resolved) clean.setAttribute(name, resolved)
       continue
     }
@@ -1070,7 +1080,7 @@ function sanitizeNode(node: Node, modelId: string, documentRef: Document): Node 
   }
 
   for (const child of Array.from(element.childNodes)) {
-    const sanitized = sanitizeNode(child, modelId, documentRef)
+    const sanitized = sanitizeNode(child, modelId, resourceType, documentRef)
     if (sanitized) clean.append(sanitized)
   }
   return clean
@@ -1153,6 +1163,7 @@ function highlightCodeBlocks(fragment: DocumentFragment): void {
 export function createMarkdownFragment(
   source: string,
   modelId: string,
+  resourceType: 'model' | 'database' = 'model',
 ): DocumentFragment {
   const { body } = extractReadmeDocument(source)
   const normalizedBody = normalizeLineEndings(body)
@@ -1162,7 +1173,7 @@ export function createMarkdownFragment(
   const fragment = document.createDocumentFragment()
 
   for (const child of Array.from(parsed.body.childNodes)) {
-    const sanitized = sanitizeNode(child, modelId, document)
+    const sanitized = sanitizeNode(child, modelId, resourceType, document)
     if (sanitized) fragment.append(sanitized)
   }
 

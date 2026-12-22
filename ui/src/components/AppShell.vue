@@ -27,8 +27,9 @@ const mobileMenuOpen = ref(false)
 const workspaceNav = computed<NavItem[]>(() => [
   { label: '模型情况', icon: 'dashboard', routeName: 'dashboard' },
   { label: '模型仓库', icon: 'cube', routeName: 'models' },
+  { label: '数据仓库', icon: 'database', routeName: 'databases' },
   { label: '上传模型', icon: 'upload', routeName: 'upload' },
-  { label: '存储管理', icon: 'database', routeName: 'storage' },
+  { label: '存储管理', icon: 'archive', routeName: 'storage' },
   { label: '上传任务', icon: 'list', routeName: 'tasks' },
 ])
 
@@ -47,6 +48,7 @@ const isModelArea = computed(
 
 function isActive(routeName: string): boolean {
   if (routeName === 'models' && route.name === 'model-detail') return true
+  if (routeName === 'databases' && route.name === 'database-detail') return true
   return route.name === routeName
 }
 
@@ -250,8 +252,8 @@ onMounted(() => {
         class="mt-auto border-t border-ink/10 px-4 py-5 text-xs text-ink-soft sm:px-6 lg:px-8"
       >
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 YunZhai · 一方云斋，尽藏万象模型</p>
-          <p>面向本地运行的开源模型藏馆，发现并管理来自各方的万千模型</p>
+          <p>© 2026 YunZhai · 一方云斋，尽藏模型与数据</p>
+          <p>面向本地运行的模型与数据仓库，统一管理模型文件与数据库备份</p>
         </div>
       </footer>
     </div>

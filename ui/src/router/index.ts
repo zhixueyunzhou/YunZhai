@@ -34,6 +34,18 @@ const router = createRouter({
           meta: { title: '模型详情', section: '工作' },
         },
         {
+          path: 'databases',
+          name: 'databases',
+          component: () => import('@/views/DatabasesView.vue'),
+          meta: { title: '数据仓库', section: '工作' },
+        },
+        {
+          path: 'databases/:databaseId',
+          name: 'database-detail',
+          component: () => import('@/views/DatabaseDetailView.vue'),
+          meta: { title: '数据库详情', section: '工作' },
+        },
+        {
           path: 'upload',
           name: 'upload',
           component: () => import('@/views/UploadView.vue'),

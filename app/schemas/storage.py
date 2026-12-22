@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
 class StorageFolderResponse(BaseModel):
     name: str
     prefix: str
+    resource_type: Literal["model", "database"] | None = None
     model_id: str | None = None
     model_name: str | None = None
+    database_id: str | None = None
+    database_name: str | None = None
     file_count: int | None = None
     size_bytes: int | None = None
     updated_at: str | None = None
@@ -21,8 +26,11 @@ class StorageObjectResponse(BaseModel):
     etag: str | None = None
     last_modified: str | None = None
     storage_class: str | None = None
+    resource_type: Literal["model", "database"] | None = None
     model_id: str | None = None
     model_name: str | None = None
+    database_id: str | None = None
+    database_name: str | None = None
     relative_path: str | None = None
 
 

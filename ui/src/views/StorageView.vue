@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError, errorMessage } from '@/api/client'
+import { databaseFileUrl } from '@/api/databases'
 import { modelFileUrl } from '@/api/models'
 import { fetchStorageObjects } from '@/api/storage'
 import AppIcon from '@/components/AppIcon.vue'
@@ -21,7 +22,11 @@ interface PathSegment {
   prefix: string
 }
 
-const INITIAL_PREFIX = 'models/'
+const INITIAL_PREFIX = ''
+const ROOT_FOLDER_LABELS: Record<string, string> = {
+  'models/': '模型仓库',
+  'databases/': '数据仓库',
+}
 const PAGE_SIZE_OPTIONS = [15, 30, 50, 100]
 
 const WEIGHT_EXTENSIONS = new Set([
@@ -155,7 +160,13 @@ const filteredFolders = computed(() => {
   if (!query) return folders
 
   return folders.filter((folder) =>
-    [folder.name, folder.model_name, folder.prefix]
+    [
+      folder.name,
+      folderDisplayName(folder),
+      folder.model_name,
+      folder.database_name,
+      folder.prefix,
+    ]
       .filter(Boolean)
       .join(' ')
       .toLowerCase()
@@ -174,6 +185,7 @@ const filteredFiles = computed(() => {
       file.key,
       file.content_type,
       file.model_name,
+      file.database_name,
       file.relative_path,
     ]
       .filter(Boolean)
@@ -338,15 +350,21 @@ function storageClassLabel(value: string | null): string {
 }
 
 function folderTitle(folder: StorageFolder): string {
-  const details = [folder.prefix]
+  const details = [folderDisplayName(folder), folder.prefix]
   if (folder.file_count != null) details.push(`${folder.file_count} 个文件`)
   if (folder.size_bytes != null) details.push(formatBytes(folder.size_bytes))
   return details.join(' · ')
 }
 
 function objectDownloadUrl(file: StorageObject): string {
-  if (!file.model_id || !file.relative_path) return ''
-  return `${modelFileUrl(file.model_id, file.relative_path)}?download=true`
+  if (!file.relative_path) return ''
+  if (file.model_id) {
+    return `${modelFileUrl(file.model_id, file.relative_path)}?download=true`
+  }
+  if (file.database_id) {
+    return `${databaseFileUrl(file.database_id, file.relative_path)}?download=true`
+  }
+  return ''
 }
 
 function storageErrorMessage(error: unknown): string {
@@ -360,9 +378,20 @@ function rememberFolderLabels(folders: StorageFolder[]) {
   if (!folders.length) return
   const next = { ...prefixLabels.value }
   for (const folder of folders) {
-    if (folder.name) next[folder.prefix] = folder.name
+    if (folder.name) {
+      next[folder.prefix] =
+        ROOT_FOLDER_LABELS[folder.prefix] ?? folder.name
+    }
   }
   prefixLabels.value = next
+}
+
+function folderDisplayName(folder: StorageFolder): string {
+  return (
+    prefixLabels.value[folder.prefix] ??
+    ROOT_FOLDER_LABELS[folder.prefix] ??
+    folder.name
+  )
 }
 
 function normalizePrefix(prefix: string): string {
@@ -382,7 +411,7 @@ function navigateTo(prefix: string) {
 function openFolder(folder: StorageFolder) {
   prefixLabels.value = {
     ...prefixLabels.value,
-    [folder.prefix]: folder.name,
+    [folder.prefix]: folderDisplayName(folder),
   }
   navigateTo(folder.prefix)
 }
@@ -669,7 +698,7 @@ onBeforeUnmount(() => {
           class="inline-flex h-8 items-center gap-2 rounded-lg bg-elevated px-3 text-sm font-semibold text-white transition hover:bg-jade-dark"
         >
           <AppIcon name="upload" class="h-4 w-4" />
-          上传模型
+          上传仓库
         </RouterLink>
       </div>
     </header>
@@ -870,11 +899,23 @@ onBeforeUnmount(() => {
                       @click="openFolder(folder)"
                     >
                       <span
-                        class="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-gold/15 text-ochre"
+                        class="grid h-6 w-6 shrink-0 place-items-center rounded-md"
+                        :class="
+                          folder.resource_type === 'database' || folder.prefix === 'databases/'
+                            ? 'bg-jade-light text-jade'
+                            : 'bg-gold/15 text-ochre'
+                        "
                       >
-                        <AppIcon name="folder" class="h-3.5 w-3.5" />
+                        <AppIcon
+                          :name="
+                            folder.resource_type === 'database' || folder.prefix === 'databases/'
+                              ? 'database'
+                              : 'folder'
+                          "
+                          class="h-3.5 w-3.5"
+                        />
                       </span>
-                      <span class="min-w-0 truncate">{{ folder.name }}</span>
+                      <span class="min-w-0 truncate">{{ folderDisplayName(folder) }}</span>
                     </button>
                   </td>
                   <td
@@ -893,8 +934,8 @@ onBeforeUnmount(() => {
                     <button
                       type="button"
                       class="inline-grid h-6 w-6 place-items-center rounded-md text-ink-soft transition hover:bg-black/[0.05] hover:text-ink"
-                      :aria-label="`进入 ${folder.name}`"
-                      :title="`进入 ${folder.name}`"
+                      :aria-label="`进入 ${folderDisplayName(folder)}`"
+                      :title="`进入 ${folderDisplayName(folder)}`"
                       @click="openFolder(folder)"
                     >
                       <AppIcon name="arrowRight" class="h-4 w-4" />
@@ -1136,7 +1177,7 @@ onBeforeUnmount(() => {
 
               <section class="mt-5">
                 <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-ink-soft">
-                  所属模型仓库
+                  所属仓库
                 </h3>
                 <div class="mt-2 rounded-xl border border-ink/8 bg-paper p-4">
                   <template v-if="selectedObject.model_id">
@@ -1161,10 +1202,32 @@ onBeforeUnmount(() => {
                       <AppIcon name="arrowRight" class="h-3.5 w-3.5" />
                     </RouterLink>
                   </template>
+                  <template v-else-if="selectedObject.database_id">
+                    <p class="break-all text-sm font-semibold text-ink">
+                      {{ selectedObject.database_name }}
+                    </p>
+                    <p class="mt-1 break-all font-mono text-xs text-ink-soft">
+                      仓库内路径：{{ selectedObject.relative_path || selectedObject.name }}
+                    </p>
+                    <p class="mt-1 font-mono text-xs text-ink-soft">
+                      Database ID：{{ selectedObject.database_id }}
+                    </p>
+                    <RouterLink
+                      :to="{
+                        name: 'database-detail',
+                        params: { databaseId: selectedObject.database_id },
+                      }"
+                      class="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-jade hover:underline"
+                      @click="closeObjectDetails"
+                    >
+                      打开数据库详情
+                      <AppIcon name="arrowRight" class="h-3.5 w-3.5" />
+                    </RouterLink>
+                  </template>
                   <template v-else>
                     <p class="text-sm font-semibold text-ink">未登记对象</p>
                     <p class="mt-1 text-xs leading-5 text-ink-soft">
-                      该对象存在于 RustFS Bucket 中，但未关联到 YunZhai 的模型仓库记录。
+                      该对象存在于 RustFS Bucket 中，但未关联到 YunZhai 的模型或数据仓库记录。
                     </p>
                   </template>
                 </div>

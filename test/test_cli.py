@@ -7,7 +7,13 @@ from typing import Any
 import pytest
 
 from yunzhai import cli
-from yunzhai.client import ModelDetails, ModelFile, ModelInfo, YunZhaiError
+from yunzhai.client import (
+    DatabaseDetails,
+    ModelDetails,
+    ModelFile,
+    ModelInfo,
+    YunZhaiError,
+)
 
 
 def make_model(
@@ -105,7 +111,7 @@ def test_cli_upload_folder_uploads_nested_files(
     assert "model-1" not in output
 
 
-def test_cli_upload_normalizes_explicit_repo_id(
+def test_cli_upload_model_flag_normalizes_repo_id(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -153,7 +159,7 @@ def test_cli_upload_normalizes_explicit_repo_id(
         [
             "upload",
             str(folder),
-            "--repo-id",
+            "--model",
             r"Qwen\Qwen3.5-0.8B",
             "--endpoint",
             "http://yunzhai.test",
@@ -588,4 +594,335 @@ def test_cli_rejects_destination_and_local_dir_together(
         cli.main(["download", "model-1", "one", "--local-dir", "two"])
 
     assert exc_info.value.code == 2
+
+
+def test_cli_upload_database_uses_database_api(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "mysql" / "prod-backup"
+    folder.mkdir(parents=True)
+    (folder / "backup.sql").write_text("select 1;")
+    calls: dict[str, Any] = {}
+
+    class FakeClient:
+        def __init__(self, endpoint: str | None = None) -> None:
+            return None
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def list_databases(self) -> list[ModelInfo]:
+            return []
+
+        def create_database(self, name: str, source_folder: str) -> ModelInfo:
+            calls["create"] = (name, source_folder)
+            return make_model(
+                model_id="db-1",
+                name=name,
+                file_count=0,
+            )
+
+        def upload_database_file(
+            self,
+            database_id: str,
+            local_path: Path,
+            relative_path: str,
+            *,
+            on_progress: Any = None,
+        ) -> ModelInfo:
+            calls["uploaded"] = (database_id, local_path, relative_path)
+            return make_model(
+                model_id=database_id,
+                name="mysql/prod-backup",
+                file_count=1,
+            )
+
+        def complete_database(self, database_id: str) -> ModelInfo:
+            calls["complete"] = database_id
+            return make_model(
+                model_id=database_id,
+                name="mysql/prod-backup",
+                file_count=1,
+                size_bytes=9,
+            )
+
+        def fail_database(self, database_id: str, reason: str) -> ModelInfo:
+            calls["failed"] = (database_id, reason)
+            return make_model(
+                model_id=database_id,
+                name="mysql/prod-backup",
+                status="failed",
+            )
+
+    monkeypatch.setattr(cli, "YunZhaiClient", FakeClient)
+
+    exit_code = cli.main(
+        [
+            "upload",
+            str(folder),
+            "--dataset",
+            "mysql/prod-backup",
+        ]
+    )
+
+    assert exit_code == 0
+    assert calls["create"] == ("mysql/prod-backup", "prod-backup")
+    assert calls["uploaded"][0] == "db-1"
+    assert calls["uploaded"][2] == "backup.sql"
+    assert calls["complete"] == "db-1"
+    assert "failed" not in calls
+    assert "已创建仓库：mysql/prod-backup" in capsys.readouterr().out
+
+
+def test_cli_list_database_outputs_database_json(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    database = make_model(
+        model_id="db-1",
+        name="mysql/prod-backup",
+        file_count=1,
+        size_bytes=9,
+    )
+
+    class FakeClient:
+        def __init__(self, endpoint: str | None = None) -> None:
+            return None
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def list_databases(self) -> list[ModelInfo]:
+            return [database]
+
+    monkeypatch.setattr(cli, "YunZhaiClient", FakeClient)
+
+    exit_code = cli.main(["list", "--type", "database", "--json"])
+
+    assert exit_code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["total"] == 1
+    assert payload["items"][0]["name"] == "mysql/prod-backup"
+
+
+def test_cli_upload_single_database_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    folder = tmp_path / "mysql"
+    folder.mkdir()
+    backup = folder / "prod-backup.sql"
+    backup.write_text("select 1;")
+    calls: dict[str, Any] = {}
+
+    class FakeClient:
+        def __init__(self, endpoint: str | None = None) -> None:
+            return None
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def list_databases(self) -> list[ModelInfo]:
+            return []
+
+        def create_database(self, name: str, source_folder: str) -> ModelInfo:
+            calls["create"] = (name, source_folder)
+            return make_model(
+                model_id="db-1",
+                name=name,
+                file_count=0,
+            )
+
+        def upload_database_file(
+            self,
+            database_id: str,
+            local_path: Path,
+            relative_path: str,
+            *,
+            on_progress: Any = None,
+        ) -> ModelInfo:
+            calls["uploaded"] = (
+                database_id,
+                local_path,
+                relative_path,
+            )
+            return make_model(
+                model_id=database_id,
+                name="mysql/prod-backup",
+                file_count=1,
+            )
+
+        def complete_database(self, database_id: str) -> ModelInfo:
+            return make_model(
+                model_id=database_id,
+                name="mysql/prod-backup",
+                file_count=1,
+                size_bytes=9,
+            )
+
+        def fail_database(self, database_id: str, reason: str) -> ModelInfo:
+            return make_model(
+                model_id=database_id,
+                name="mysql/prod-backup",
+                status="failed",
+            )
+
+    monkeypatch.setattr(cli, "YunZhaiClient", FakeClient)
+
+    exit_code = cli.main(["upload", str(backup), "--type", "database"])
+
+    assert exit_code == 0
+    assert calls["create"] == ("mysql/prod-backup", "prod-backup.sql")
+    assert calls["uploaded"][2] == "prod-backup.sql"
+
+
+def test_cli_download_dataset_flag_uses_local_dir(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    destination = tmp_path / "mysql" / "prod-backup"
+    details = DatabaseDetails(
+        database=make_model(
+            model_id="db-1",
+            name="mysql/prod-backup",
+            file_count=1,
+            size_bytes=9,
+        ),
+        files=(
+            ModelFile(
+                "backup.sql",
+                "databases/db-1/backup.sql",
+                9,
+                "application/sql",
+                None,
+                None,
+            ),
+        ),
+    )
+    calls: dict[str, Any] = {}
+
+    class FakeClient:
+        def __init__(self, endpoint: str | None = None) -> None:
+            return None
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def get_database(self, reference: str) -> DatabaseDetails:
+            calls["reference"] = reference
+            return details
+
+        def download_database_file(
+            self,
+            database_id: str,
+            relative_path: str,
+            target: Path,
+            *,
+            expected_size: int | None = None,
+            on_progress: Any = None,
+        ) -> int:
+            Path(target).parent.mkdir(parents=True, exist_ok=True)
+            Path(target).write_bytes(b"select 1;")
+            return 9
+
+    monkeypatch.setattr(cli, "YunZhaiClient", FakeClient)
+
+    exit_code = cli.main(
+        [
+            "download",
+            "--dataset",
+            "mysql/prod-backup",
+            "--local_dir",
+            str(destination),
+        ]
+    )
+
+    assert exit_code == 0
+    assert calls["reference"] == "mysql/prod-backup"
+    assert (destination / "backup.sql").read_bytes() == b"select 1;"
+    assert "下载数据库：mysql/prod-backup" in capsys.readouterr().out
+
+
+def test_cli_download_model_flag_accepts_modelscope_style(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    destination = tmp_path / "target"
+    details = ModelDetails(
+        model=make_model(
+            model_id="model-1",
+            name="deepseek-ai/DeepSeek-V4.1-Flash-1214",
+            file_count=1,
+            size_bytes=2,
+        ),
+        files=(
+            ModelFile(
+                "config.json",
+                "models/model-1/config.json",
+                2,
+                "application/json",
+                None,
+                None,
+            ),
+        ),
+    )
+    calls: dict[str, Any] = {}
+
+    class FakeClient:
+        def __init__(self, endpoint: str | None = None) -> None:
+            return None
+
+        def __enter__(self) -> FakeClient:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def get_model(self, reference: str) -> ModelDetails:
+            calls["reference"] = reference
+            return details
+
+        def download_file(
+            self,
+            model_id: str,
+            relative_path: str,
+            target: Path,
+            *,
+            expected_size: int | None = None,
+            on_progress: Any = None,
+        ) -> int:
+            Path(target).parent.mkdir(parents=True, exist_ok=True)
+            Path(target).write_bytes(b"{}")
+            return 2
+
+    monkeypatch.setattr(cli, "YunZhaiClient", FakeClient)
+
+    exit_code = cli.main(
+        [
+            "download",
+            "--model",
+            "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+            "--local_dir",
+            str(destination),
+        ]
+    )
+
+    assert exit_code == 0
+    assert calls["reference"] == "deepseek-ai/DeepSeek-V4.1-Flash-1214"
+    assert (destination / "config.json").read_bytes() == b"{}"
 

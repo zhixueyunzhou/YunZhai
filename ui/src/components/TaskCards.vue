@@ -1,14 +1,25 @@
 <script setup lang="ts">
-import type { ModelRecord } from '@/types/yunzhai'
+import type { ModelStatus, RepositoryKind } from '@/types/yunzhai'
 import { formatBytes, formatTime, statusClass, statusLabel } from '@/utils/format'
 
 import AppIcon from './AppIcon.vue'
 
+interface TaskRecord {
+  id: string
+  name: string
+  status: ModelStatus
+  file_count: number
+  size_bytes: number
+  error: string | null
+  created_at: string
+  kind?: RepositoryKind
+}
+
 defineProps<{
-  items: ModelRecord[]
+  items: TaskRecord[]
 }>()
 
-function taskDetail(model: ModelRecord): string {
+function taskDetail(model: TaskRecord): string {
   if (model.status === 'failed') return model.error || 'CLI 上传未完成'
   if (model.status === 'uploading') {
     return `CLI 正在上传或任务已中断 · ${model.file_count} 个文件 · ${formatBytes(model.size_bytes)}`
@@ -35,7 +46,8 @@ function taskDetail(model: ModelRecord): string {
           <div class="min-w-0">
             <p class="truncate text-sm font-semibold text-ink">{{ model.name }}</p>
             <p class="mt-1 text-xs text-ink-soft">
-              本地文件夹 · {{ formatTime(model.created_at) }}
+              {{ model.kind === 'database' ? '数据仓库' : '模型仓库' }} ·
+              {{ formatTime(model.created_at) }}
             </p>
           </div>
         </div>

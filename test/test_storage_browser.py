@@ -198,6 +198,77 @@ def test_browse_model_prefix_returns_folder_stats_and_file_metadata() -> None:
     assert file.relative_path == "config.json"
 
 
+def test_browse_database_prefix_maps_database_ownership() -> None:
+    database = {
+        "id": "db-1",
+        "name": "mysql/prod-backup",
+        "prefix": "databases/db-1",
+        "file_count": 1,
+        "size_bytes": 10,
+        "updated_at": "2026-12-21T10:00:00+00:00",
+    }
+    file_record = serialize_file(
+        {
+            "relative_path": "backup.sql",
+            "object_key": "databases/db-1/backup.sql",
+            "size_bytes": 10,
+            "content_type": "application/sql",
+            "etag": "\"db-etag\"",
+            "uploaded_at": datetime(
+                2026,
+                12,
+                21,
+                10,
+                0,
+                tzinfo=timezone.utc,
+            ),
+        }
+    )
+
+    class DatabaseRepository:
+        def list_databases(self) -> list[dict[str, Any]]:
+            return [dict(database)]
+
+        def get_database_files(
+            self,
+            database_id: str,
+        ) -> list[dict[str, Any]]:
+            assert database_id == "db-1"
+            return [dict(file_record)]
+
+    class DatabaseStorage(FakeStorage):
+        def list_objects(
+            self,
+            prefix: str = "",
+            delimiter: str = "/",
+            max_keys: int = 1000,
+            continuation_token: str | None = None,
+        ) -> dict[str, Any]:
+            assert prefix == "databases/"
+            return {
+                "CommonPrefixes": [{"Prefix": "databases/db-1/"}],
+                "Contents": [],
+                "IsTruncated": False,
+            }
+
+    service = StorageService(
+        FakeRepository(),
+        DatabaseStorage(),
+        DatabaseRepository(),
+    )
+    response = service.browse("databases")
+
+    assert len(response.folders) == 1
+    folder = response.folders[0]
+    assert folder.name == "mysql/prod-backup"
+    assert folder.resource_type == "database"
+    assert folder.database_id == "db-1"
+    assert folder.database_name == "mysql/prod-backup"
+    assert folder.model_id is None
+    assert folder.file_count == 1
+    assert folder.size_bytes == 10
+
+
 def test_browse_returns_continuation_token_and_forwards_page_request() -> None:
     storage = FakeStorage()
     service = StorageService(FakeRepository(), storage)

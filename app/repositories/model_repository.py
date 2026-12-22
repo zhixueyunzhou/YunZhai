@@ -60,6 +60,22 @@ def serialize_model(document: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def serialize_database(document: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": document["_id"],
+        "name": document["name"],
+        "source_folder": document.get("source_folder") or document["name"],
+        "bucket": document["bucket"],
+        "prefix": document["prefix"],
+        "status": document.get("status", "uploading"),
+        "file_count": document.get("file_count", 0),
+        "size_bytes": document.get("size_bytes", 0),
+        "error": document.get("error"),
+        "created_at": _isoformat(document.get("created_at")),
+        "updated_at": _isoformat(document.get("updated_at")),
+    }
+
+
 def serialize_file(document: dict[str, Any]) -> dict[str, Any]:
     return {
         "relative_path": document["relative_path"],
@@ -72,16 +88,51 @@ def serialize_file(document: dict[str, Any]) -> dict[str, Any]:
 
 
 class ModelRepository:
-    def __init__(self, config: Settings) -> None:
-        self._client = MongoClient(
+    RESOURCE_COLLECTION = "models"
+    FILES_COLLECTION = "model_files"
+    UPLOADS_COLLECTION = "upload_sessions"
+    PREFIX_ROOT = "models"
+    INCLUDE_MODEL_METADATA = True
+
+    def __init__(
+        self,
+        config: Settings,
+        *,
+        client: MongoClient | None = None,
+        database: Any | None = None,
+        owns_client: bool = True,
+    ) -> None:
+        self._config = config
+        self._client = client or MongoClient(
             config.mongo_uri,
             serverSelectionTimeoutMS=5000,
             connectTimeoutMS=5000,
         )
-        self._database = self._client[config.mongo_db]
-        self._models: Collection[dict[str, Any]] = self._database["models"]
-        self._files: Collection[dict[str, Any]] = self._database["model_files"]
-        self._uploads: Collection[dict[str, Any]] = self._database["upload_sessions"]
+        self._owns_client = owns_client
+        self._database = database if database is not None else self._client[config.mongo_db]
+        self._models: Collection[dict[str, Any]] = self._database[
+            self.RESOURCE_COLLECTION
+        ]
+        self._files: Collection[dict[str, Any]] = self._database[
+            self.FILES_COLLECTION
+        ]
+        self._uploads: Collection[dict[str, Any]] = self._database[
+            self.UPLOADS_COLLECTION
+        ]
+
+    @classmethod
+    def from_repository(cls, repository: ModelRepository) -> ModelRepository:
+        return cls(
+            repository._config,
+            client=repository._client,
+            database=repository._database,
+            owns_client=False,
+        )
+
+    def _serialize(self, document: dict[str, Any]) -> dict[str, Any]:
+        if self.INCLUDE_MODEL_METADATA:
+            return serialize_model(document)
+        return serialize_database(document)
 
     def initialize(self) -> None:
         self._client.admin.command("ping")
@@ -107,44 +158,50 @@ class ModelRepository:
         self._client.admin.command("ping")
 
     def close(self) -> None:
-        self._client.close()
+        if self._owns_client:
+            self._client.close()
 
     def create_model(self, name: str, source_folder: str, bucket: str) -> dict[str, Any]:
-        model_id = uuid4().hex
+        resource_id = uuid4().hex
         now = _utcnow()
         document = {
-            "_id": model_id,
+            "_id": resource_id,
             "name": name,
             "name_key": repo_id_key(name),
             "source_folder": source_folder,
             "bucket": bucket,
-            "prefix": f"models/{model_id}",
+            "prefix": f"{self.PREFIX_ROOT}/{resource_id}",
             "status": "uploading",
             "file_count": 0,
             "size_bytes": 0,
             "error": None,
-            "tags": [],
-            "facets": empty_model_facets(),
-            "parameter_count": None,
-            "tags_indexed": False,
-            "metadata_version": 0,
             "created_at": now,
             "updated_at": now,
         }
+        if self.INCLUDE_MODEL_METADATA:
+            document.update(
+                {
+                    "tags": [],
+                    "facets": empty_model_facets(),
+                    "parameter_count": None,
+                    "tags_indexed": False,
+                    "metadata_version": 0,
+                }
+            )
         self._models.insert_one(document)
-        return serialize_model(document)
+        return self._serialize(document)
 
     def get_model(self, model_id: str) -> dict[str, Any] | None:
         document = self._models.find_one({"_id": model_id})
-        return serialize_model(document) if document else None
+        return self._serialize(document) if document else None
 
     def get_model_by_name_key(self, name_key: str) -> dict[str, Any] | None:
         document = self._models.find_one({"name_key": name_key})
-        return serialize_model(document) if document else None
+        return self._serialize(document) if document else None
 
     def list_models(self) -> list[dict[str, Any]]:
         cursor = self._models.find({}).sort("created_at", DESCENDING)
-        return [serialize_model(document) for document in cursor]
+        return [self._serialize(document) for document in cursor]
 
     def rename_model(self, model_id: str, name: str) -> dict[str, Any] | None:
         document = self._models.find_one_and_update(
@@ -158,7 +215,7 @@ class ModelRepository:
             },
             return_document=ReturnDocument.AFTER,
         )
-        return serialize_model(document) if document else None
+        return self._serialize(document) if document else None
 
     def set_model_tags(
         self,
@@ -196,7 +253,7 @@ class ModelRepository:
             },
             return_document=ReturnDocument.AFTER,
         )
-        return serialize_model(document) if document else None
+        return self._serialize(document) if document else None
 
     def get_model_files(self, model_id: str) -> list[dict[str, Any]] | None:
         if not self._models.find_one({"_id": model_id}, {"_id": 1}):
@@ -260,7 +317,7 @@ class ModelRepository:
             },
             return_document=ReturnDocument.AFTER,
         )
-        return serialize_model(result) if result else None
+        return self._serialize(result) if result else None
 
     def create_upload_session(
         self,
@@ -325,16 +382,22 @@ class ModelRepository:
                 "$set": {
                     "status": "ready",
                     "error": None,
-                    "tags_indexed": False,
-                    "metadata_version": 0,
                     "updated_at": _utcnow(),
+                    **(
+                        {
+                            "tags_indexed": False,
+                            "metadata_version": 0,
+                        }
+                        if self.INCLUDE_MODEL_METADATA
+                        else {}
+                    ),
                 }
             },
             return_document=ReturnDocument.AFTER,
         )
         if not document:
             return None, False
-        return serialize_model(document), document.get("file_count", 0) > 0
+        return self._serialize(document), document.get("file_count", 0) > 0
 
     def fail_model(self, model_id: str, error: str) -> dict[str, Any] | None:
         document = self._models.find_one_and_update(
@@ -348,4 +411,68 @@ class ModelRepository:
             },
             return_document=ReturnDocument.AFTER,
         )
-        return serialize_model(document) if document else None
+        return self._serialize(document) if document else None
+
+    def database_repository(self) -> DatabaseRepository:
+        return DatabaseRepository.from_repository(self)
+
+
+class DatabaseRepository(ModelRepository):
+    RESOURCE_COLLECTION = "databases"
+    FILES_COLLECTION = "database_files"
+    UPLOADS_COLLECTION = "database_upload_sessions"
+    PREFIX_ROOT = "databases"
+    INCLUDE_MODEL_METADATA = False
+
+    def create_database(
+        self,
+        name: str,
+        source_folder: str,
+        bucket: str,
+    ) -> dict[str, Any]:
+        return self.create_model(name, source_folder, bucket)
+
+    def get_database(self, database_id: str) -> dict[str, Any] | None:
+        return self.get_model(database_id)
+
+    def get_database_by_name_key(self, name_key: str) -> dict[str, Any] | None:
+        return self.get_model_by_name_key(name_key)
+
+    def list_databases(self) -> list[dict[str, Any]]:
+        return self.list_models()
+
+    def rename_database(
+        self,
+        database_id: str,
+        name: str,
+    ) -> dict[str, Any] | None:
+        return self.rename_model(database_id, name)
+
+    def get_database_files(
+        self,
+        database_id: str,
+    ) -> list[dict[str, Any]] | None:
+        return self.get_model_files(database_id)
+
+    def get_database_file(
+        self,
+        database_id: str,
+        relative_path: str,
+    ) -> dict[str, Any] | None:
+        return self.get_model_file(database_id, relative_path)
+
+    def delete_database(self, database_id: str) -> bool:
+        return self.delete_model(database_id)
+
+    def complete_database(
+        self,
+        database_id: str,
+    ) -> tuple[dict[str, Any] | None, bool]:
+        return self.complete_model(database_id)
+
+    def fail_database(
+        self,
+        database_id: str,
+        error: str,
+    ) -> dict[str, Any] | None:
+        return self.fail_model(database_id, error)

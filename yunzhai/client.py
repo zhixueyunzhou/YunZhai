@@ -136,6 +136,15 @@ class ModelDetails:
     files: tuple[ModelFile, ...]
 
 
+DatabaseInfo = ModelInfo
+
+
+@dataclass(frozen=True, slots=True)
+class DatabaseDetails:
+    database: DatabaseInfo
+    files: tuple[ModelFile, ...]
+
+
 @dataclass(frozen=True, slots=True)
 class UploadPartGrant:
     part_number: int
@@ -388,22 +397,46 @@ class YunZhaiClient:
     def status(self) -> dict[str, Any]:
         return self._request_json("GET", "/api/health")
 
-    def list_models(self) -> list[ModelInfo]:
-        payload = self._request_json("GET", "/api/models")
+    @staticmethod
+    def _resource_endpoint(resource_type: str) -> str:
+        if resource_type == "database":
+            return "databases"
+        if resource_type == "model":
+            return "models"
+        raise YunZhaiError(f"不支持的仓库类型：{resource_type}")
+
+    def _list_resources(
+        self,
+        resource_type: str,
+        label: str,
+    ) -> list[ModelInfo]:
+        endpoint = self._resource_endpoint(resource_type)
+        payload = self._request_json("GET", f"/api/{endpoint}")
         items = payload.get("items")
         if not isinstance(items, list):
-            raise YunZhaiError("模型列表格式不正确")
+            raise YunZhaiError(f"{label}列表格式不正确")
         return [ModelInfo.from_payload(item) for item in items if isinstance(item, dict)]
 
-    def resolve_model(self, reference: str) -> ModelInfo:
+    def list_models(self) -> list[ModelInfo]:
+        return self._list_resources("model", "模型")
+
+    def list_databases(self) -> list[DatabaseInfo]:
+        return self._list_resources("database", "数据库")
+
+    def _resolve_resource(
+        self,
+        resource_type: str,
+        reference: str,
+        label: str,
+    ) -> ModelInfo:
         normalized = reference.strip()
         if not normalized:
-            raise YunZhaiError("模型 ID 或名称不能为空")
+            raise YunZhaiError(f"{label} ID 或名称不能为空")
 
-        models = self.list_models()
-        for model in models:
-            if model.id == normalized:
-                return model
+        resources = self._list_resources(resource_type, label)
+        for resource in resources:
+            if resource.id == normalized:
+                return resource
 
         try:
             normalized_reference = normalize_repo_reference(normalized)
@@ -411,94 +444,178 @@ class YunZhaiClient:
             raise YunZhaiError(str(exc)) from exc
 
         matches = [
-            model
-            for model in models
-            if normalize_repo_reference(model.name).casefold()
+            resource
+            for resource in resources
+            if normalize_repo_reference(resource.name).casefold()
             == normalized_reference.casefold()
         ]
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
-            ids = "、".join(model.id for model in matches)
+            ids = "、".join(resource.id for resource in matches)
             raise YunZhaiError(
                 f"仓库名称“{normalized}”存在多个匹配，请先整理重复记录：{ids}"
             )
 
-        raise YunZhaiError(f"未找到模型：{normalized}")
+        raise YunZhaiError(f"未找到{label}：{normalized}")
 
-    def get_model(self, reference: str) -> ModelDetails:
-        model = self.resolve_model(reference)
-        payload = self._request_json(
-            "GET",
-            f"/api/models/{quote(model.id, safe='')}",
-        )
+    def resolve_model(self, reference: str) -> ModelInfo:
+        return self._resolve_resource("model", reference, "模型")
+
+    def resolve_database(self, reference: str) -> DatabaseInfo:
+        return self._resolve_resource("database", reference, "数据库")
+
+    @staticmethod
+    def _file_items_from_details(payload: dict[str, Any]) -> tuple[ModelFile, ...]:
         files = payload.get("files")
-        file_items = (
+        return (
             tuple(ModelFile.from_payload(item) for item in files if isinstance(item, dict))
             if isinstance(files, list)
             else ()
         )
-        return ModelDetails(
-            model=ModelInfo.from_payload(payload),
-            files=file_items,
+
+    def _get_resource_payload(
+        self,
+        resource_type: str,
+        reference: str,
+        label: str,
+    ) -> dict[str, Any]:
+        resource = self._resolve_resource(resource_type, reference, label)
+        endpoint = self._resource_endpoint(resource_type)
+        return self._request_json(
+            "GET",
+            f"/api/{endpoint}/{quote(resource.id, safe='')}",
         )
 
-    def create_model(self, name: str, source_folder: str) -> ModelInfo:
+    def get_model(self, reference: str) -> ModelDetails:
+        payload = self._get_resource_payload("model", reference, "模型")
+        return ModelDetails(
+            model=ModelInfo.from_payload(payload),
+            files=self._file_items_from_details(payload),
+        )
+
+    def get_database(self, reference: str) -> DatabaseDetails:
+        payload = self._get_resource_payload("database", reference, "数据库")
+        return DatabaseDetails(
+            database=DatabaseInfo.from_payload(payload),
+            files=self._file_items_from_details(payload),
+        )
+
+    def _create_resource(
+        self,
+        resource_type: str,
+        name: str,
+        source_folder: str,
+    ) -> ModelInfo:
         try:
             normalized_name = normalize_repo_id(name)
         except ValueError as exc:
             raise YunZhaiError(str(exc)) from exc
+        endpoint = self._resource_endpoint(resource_type)
         payload = self._request_json(
             "POST",
-            "/api/models",
+            f"/api/{endpoint}",
             json={"name": normalized_name, "source_folder": source_folder},
         )
         return ModelInfo.from_payload(payload)
 
-    def rename_model(self, reference: str, new_name: str) -> ModelInfo:
-        model = self.resolve_model(reference)
+    def create_model(self, name: str, source_folder: str) -> ModelInfo:
+        return self._create_resource("model", name, source_folder)
+
+    def create_database(self, name: str, source_folder: str) -> DatabaseInfo:
+        return self._create_resource("database", name, source_folder)
+
+    def _rename_resource(
+        self,
+        resource_type: str,
+        reference: str,
+        new_name: str,
+        label: str,
+    ) -> ModelInfo:
+        resource = self._resolve_resource(resource_type, reference, label)
         try:
             normalized_name = normalize_repo_id(new_name)
         except ValueError as exc:
             raise YunZhaiError(str(exc)) from exc
+        endpoint = self._resource_endpoint(resource_type)
         payload = self._request_json(
             "PATCH",
-            f"/api/models/{quote(model.id, safe='')}",
+            f"/api/{endpoint}/{quote(resource.id, safe='')}",
             json={"name": normalized_name},
         )
         return ModelInfo.from_payload(payload)
+
+    def rename_model(self, reference: str, new_name: str) -> ModelInfo:
+        return self._rename_resource("model", reference, new_name, "模型")
+
+    def rename_database(self, reference: str, new_name: str) -> DatabaseInfo:
+        return self._rename_resource("database", reference, new_name, "数据库")
+
+    def _delete_resource(
+        self,
+        resource_type: str,
+        reference: str,
+        confirm_name: str | None,
+        label: str,
+    ) -> dict[str, Any]:
+        resource = self._resolve_resource(resource_type, reference, label)
+        endpoint = self._resource_endpoint(resource_type)
+        return self._request_json(
+            "DELETE",
+            f"/api/{endpoint}/{quote(resource.id, safe='')}",
+            json={"confirm_name": confirm_name or resource.name},
+        )
 
     def delete_model(
         self,
         reference: str,
         confirm_name: str | None = None,
     ) -> dict[str, Any]:
-        model = self.resolve_model(reference)
-        payload = self._request_json(
-            "DELETE",
-            f"/api/models/{quote(model.id, safe='')}",
-            json={"confirm_name": confirm_name or model.name},
+        return self._delete_resource(
+            "model",
+            reference,
+            confirm_name,
+            "模型",
         )
-        return payload
 
-    def _abort_file_upload(self, model_id: str, upload_token: str) -> None:
+    def delete_database(
+        self,
+        reference: str,
+        confirm_name: str | None = None,
+    ) -> dict[str, Any]:
+        return self._delete_resource(
+            "database",
+            reference,
+            confirm_name,
+            "数据库",
+        )
+
+    def _abort_file_upload(
+        self,
+        resource_id: str,
+        upload_token: str,
+        resource_type: str = "model",
+    ) -> None:
+        endpoint = self._resource_endpoint(resource_type)
         response = self._request(
             "DELETE",
             (
-                f"/api/models/{quote(model_id, safe='')}/file-uploads/"
+                f"/api/{endpoint}/{quote(resource_id, safe='')}/file-uploads/"
                 f"{quote(upload_token, safe='')}"
             ),
         )
         self._ensure_success(response)
 
-    def upload_file(
+    def _upload_resource_file(
         self,
-        model_id: str,
+        resource_type: str,
+        resource_id: str,
         local_path: Path,
         relative_path: str,
         *,
         on_progress: Callable[[int, int | None], None] | None = None,
     ) -> ModelInfo | None:
+        endpoint = self._resource_endpoint(resource_type)
         path = Path(local_path)
         content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
 
@@ -509,7 +626,7 @@ class YunZhaiClient:
 
         grant_payload = self._request_json(
             "POST",
-            f"/api/models/{quote(model_id, safe='')}/file-uploads",
+            f"/api/{endpoint}/{quote(resource_id, safe='')}/file-uploads",
             json={
                 "relative_path": relative_path,
                 "size_bytes": total_bytes,
@@ -521,7 +638,11 @@ class YunZhaiClient:
             raise YunZhaiError("云斋服务未返回上传会话标识")
         if grant.size_bytes != total_bytes:
             try:
-                self._abort_file_upload(model_id, grant.upload_token)
+                self._abort_file_upload(
+                    resource_id,
+                    grant.upload_token,
+                    resource_type,
+                )
             except YunZhaiError:
                 pass
             raise YunZhaiError(
@@ -579,22 +700,60 @@ class YunZhaiClient:
             completed_payload = self._request_json(
                 "POST",
                 (
-                    f"/api/models/{quote(model_id, safe='')}/file-uploads/"
+                    f"/api/{endpoint}/{quote(resource_id, safe='')}/file-uploads/"
                     f"{quote(grant.upload_token, safe='')}/complete"
                 ),
                 json={"parts": parts_payload},
             )
         except Exception:
             try:
-                self._abort_file_upload(model_id, grant.upload_token)
+                self._abort_file_upload(
+                    resource_id,
+                    grant.upload_token,
+                    resource_type,
+                )
             except YunZhaiError:
                 pass
             raise
 
-        model_payload = completed_payload.get("model")
-        if isinstance(model_payload, dict):
-            return ModelInfo.from_payload(model_payload)
+        resource_payload = completed_payload.get(
+            "database" if resource_type == "database" else "model"
+        )
+        if isinstance(resource_payload, dict):
+            return ModelInfo.from_payload(resource_payload)
         return None
+
+    def upload_file(
+        self,
+        model_id: str,
+        local_path: Path,
+        relative_path: str,
+        *,
+        on_progress: Callable[[int, int | None], None] | None = None,
+    ) -> ModelInfo | None:
+        return self._upload_resource_file(
+            "model",
+            model_id,
+            local_path,
+            relative_path,
+            on_progress=on_progress,
+        )
+
+    def upload_database_file(
+        self,
+        database_id: str,
+        local_path: Path,
+        relative_path: str,
+        *,
+        on_progress: Callable[[int, int | None], None] | None = None,
+    ) -> DatabaseInfo | None:
+        return self._upload_resource_file(
+            "database",
+            database_id,
+            local_path,
+            relative_path,
+            on_progress=on_progress,
+        )
 
     def _upload_multipart_parts(
         self,
@@ -702,24 +861,48 @@ class YunZhaiClient:
 
         return sorted(results, key=lambda item: item["part_number"])
 
-    def complete_model(self, model_id: str) -> ModelInfo:
+    def _complete_resource(
+        self,
+        resource_type: str,
+        resource_id: str,
+    ) -> ModelInfo:
+        endpoint = self._resource_endpoint(resource_type)
         payload = self._request_json(
             "POST",
-            f"/api/models/{quote(model_id, safe='')}/complete",
+            f"/api/{endpoint}/{quote(resource_id, safe='')}/complete",
         )
         return ModelInfo.from_payload(payload)
 
-    def fail_model(self, model_id: str, reason: str) -> ModelInfo:
+    def complete_model(self, model_id: str) -> ModelInfo:
+        return self._complete_resource("model", model_id)
+
+    def complete_database(self, database_id: str) -> DatabaseInfo:
+        return self._complete_resource("database", database_id)
+
+    def _fail_resource(
+        self,
+        resource_type: str,
+        resource_id: str,
+        reason: str,
+    ) -> ModelInfo:
+        endpoint = self._resource_endpoint(resource_type)
         payload = self._request_json(
             "POST",
-            f"/api/models/{quote(model_id, safe='')}/fail",
+            f"/api/{endpoint}/{quote(resource_id, safe='')}/fail",
             params={"reason": reason},
         )
         return ModelInfo.from_payload(payload)
 
-    def download_file(
+    def fail_model(self, model_id: str, reason: str) -> ModelInfo:
+        return self._fail_resource("model", model_id, reason)
+
+    def fail_database(self, database_id: str, reason: str) -> DatabaseInfo:
+        return self._fail_resource("database", database_id, reason)
+
+    def _download_resource_file(
         self,
-        model_id: str,
+        resource_type: str,
+        resource_id: str,
         relative_path: str,
         destination: str | Path,
         *,
@@ -727,6 +910,7 @@ class YunZhaiClient:
         resume: bool = True,
         on_progress: Callable[[int, int | None], None] | None = None,
     ) -> int:
+        endpoint = self._resource_endpoint(resource_type)
         target = Path(destination)
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_name(f".{target.name}.part")
@@ -746,7 +930,7 @@ class YunZhaiClient:
         try:
             with self._client.stream(
                 "GET",
-                f"/api/models/{quote(model_id, safe='')}/files/{encoded_path}",
+                f"/api/{endpoint}/{quote(resource_id, safe='')}/files/{encoded_path}",
                 headers=request_headers,
             ) as response:
                 if (
@@ -786,4 +970,44 @@ class YunZhaiClient:
             raise YunZhaiError(f"下载文件失败：{exc}") from exc
         except OSError as exc:
             raise YunZhaiError(f"无法写入本地文件 {target}：{exc}") from exc
+
+    def download_file(
+        self,
+        model_id: str,
+        relative_path: str,
+        destination: str | Path,
+        *,
+        expected_size: int | None = None,
+        resume: bool = True,
+        on_progress: Callable[[int, int | None], None] | None = None,
+    ) -> int:
+        return self._download_resource_file(
+            "model",
+            model_id,
+            relative_path,
+            destination,
+            expected_size=expected_size,
+            resume=resume,
+            on_progress=on_progress,
+        )
+
+    def download_database_file(
+        self,
+        database_id: str,
+        relative_path: str,
+        destination: str | Path,
+        *,
+        expected_size: int | None = None,
+        resume: bool = True,
+        on_progress: Callable[[int, int | None], None] | None = None,
+    ) -> int:
+        return self._download_resource_file(
+            "database",
+            database_id,
+            relative_path,
+            destination,
+            expected_size=expected_size,
+            resume=resume,
+            on_progress=on_progress,
+        )
 

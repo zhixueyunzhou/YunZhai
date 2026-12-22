@@ -1,7 +1,7 @@
 [project]
 name = "yunzhai"
 version = "0.1.0"
-description = "云斋模型仓库命令行工具"
+description = "云斋模型与数据仓库命令行工具"
 readme = "README.md"
 authors = [
     { name = "智学云舟", email = "zhixueyunzhou@outlook.com" }

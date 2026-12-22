@@ -6,9 +6,38 @@ import AppIcon from '@/components/AppIcon.vue'
 import TaskCards from '@/components/TaskCards.vue'
 import { useYunzhai } from '@/composables/useYunzhai'
 
-const { models, loading, readyCount, uploadingCount, failedCount, refreshAll } = useYunzhai()
+const {
+  models,
+  databases,
+  loading,
+  readyCount,
+  uploadingCount,
+  failedCount,
+  databaseReadyCount,
+  databaseUploadingCount,
+  databaseFailedCount,
+  refreshAll,
+} = useYunzhai()
 const MAX_VISIBLE_TASKS = 15
-const displayedModels = computed(() => models.value.slice(0, MAX_VISIBLE_TASKS))
+const totalReadyCount = computed(() => readyCount.value + databaseReadyCount.value)
+const totalUploadingCount = computed(
+  () => uploadingCount.value + databaseUploadingCount.value,
+)
+const totalFailedCount = computed(
+  () => failedCount.value + databaseFailedCount.value,
+)
+const allTasks = computed(() => [
+  ...models.value.map((item) => ({ ...item, kind: 'model' as const })),
+  ...databases.value.map((item) => ({ ...item, kind: 'database' as const })),
+])
+const displayedTasks = computed(() =>
+  [...allTasks.value]
+    .sort(
+      (left, right) =>
+        new Date(right.created_at).getTime() - new Date(left.created_at).getTime(),
+    )
+    .slice(0, MAX_VISIBLE_TASKS),
+)
 </script>
 
 <template>
@@ -37,7 +66,7 @@ const displayedModels = computed(() => models.value.slice(0, MAX_VISIBLE_TASKS))
           class="inline-flex items-center gap-2 rounded-xl bg-elevated px-4 py-2.5 text-sm font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark"
         >
           <AppIcon name="upload" class="h-4 w-4" />
-          上传模型
+          上传仓库
         </RouterLink>
       </div>
     </section>
@@ -45,15 +74,15 @@ const displayedModels = computed(() => models.value.slice(0, MAX_VISIBLE_TASKS))
     <section class="grid gap-4 sm:grid-cols-3">
       <article class="rounded-[20px] border border-ink/10 bg-surface p-5">
         <p class="text-sm font-medium text-ink-soft">进行中</p>
-        <p class="mt-3 font-display text-3xl font-bold text-ochre">{{ uploadingCount }}</p>
+        <p class="mt-3 font-display text-3xl font-bold text-ochre">{{ totalUploadingCount }}</p>
       </article>
       <article class="rounded-[20px] border border-ink/10 bg-surface p-5">
         <p class="text-sm font-medium text-ink-soft">已完成</p>
-        <p class="mt-3 font-display text-3xl font-bold text-jade">{{ readyCount }}</p>
+        <p class="mt-3 font-display text-3xl font-bold text-jade">{{ totalReadyCount }}</p>
       </article>
       <article class="rounded-[20px] border border-ink/10 bg-surface p-5">
         <p class="text-sm font-medium text-ink-soft">失败</p>
-        <p class="mt-3 font-display text-3xl font-bold text-seal">{{ failedCount }}</p>
+        <p class="mt-3 font-display text-3xl font-bold text-seal">{{ totalFailedCount }}</p>
       </article>
     </section>
 
@@ -67,15 +96,15 @@ const displayedModels = computed(() => models.value.slice(0, MAX_VISIBLE_TASKS))
         </div>
         <span class="rounded-full bg-paper px-2.5 py-1 text-xs font-semibold text-ink-soft">
           {{
-            models.length > MAX_VISIBLE_TASKS
-              ? `显示 ${MAX_VISIBLE_TASKS} / 共 ${models.length} 条`
-              : `${models.length} 条`
+            allTasks.length > MAX_VISIBLE_TASKS
+              ? `显示 ${MAX_VISIBLE_TASKS} / 共 ${allTasks.length} 条`
+              : `${allTasks.length} 条`
           }}
         </span>
       </div>
 
-      <div v-if="displayedModels.length" class="mt-5">
-        <TaskCards :items="displayedModels" />
+      <div v-if="displayedTasks.length" class="mt-5">
+        <TaskCards :items="displayedTasks" />
       </div>
 
       <div v-else class="mt-5 rounded-2xl border border-dashed border-ink/15 bg-black/[0.03] px-5 py-12 text-center">
@@ -89,7 +118,7 @@ const displayedModels = computed(() => models.value.slice(0, MAX_VISIBLE_TASKS))
           class="mt-4 inline-flex items-center gap-2 rounded-lg bg-elevated px-4 py-2.5 text-sm font-semibold text-white"
         >
           <AppIcon name="upload" class="h-3.5 w-3.5" />
-          上传模型
+          上传仓库
         </RouterLink>
       </div>
     </section>

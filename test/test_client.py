@@ -33,6 +33,27 @@ def model_payload(
     }
 
 
+def database_payload(
+    *,
+    database_id: str = "db-1",
+    name: str = "mysql/prod-backup",
+    status: str = "ready",
+) -> dict[str, Any]:
+    return {
+        "id": database_id,
+        "name": name,
+        "source_folder": name.rsplit("/", 1)[-1],
+        "bucket": "yunzhai",
+        "prefix": f"databases/{database_id}",
+        "status": status,
+        "file_count": 1,
+        "size_bytes": 10,
+        "error": None,
+        "created_at": "2026-12-21T10:00:00+00:00",
+        "updated_at": "2026-12-21T10:01:00+00:00",
+    }
+
+
 def test_client_resolves_model_and_downloads_nested_file(tmp_path: Path) -> None:
     progress: list[tuple[int, int | None]] = []
 
@@ -560,4 +581,119 @@ def test_client_status_returns_health_payload() -> None:
         transport=httpx.MockTransport(handler),
     ) as client:
         assert client.status() == expected
+
+
+def test_client_uploads_and_downloads_database_file(tmp_path: Path) -> None:
+    source = tmp_path / "backup.sql"
+    source.write_bytes(b"select 1;")
+    requests: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append((request.method, request.url.path))
+        if (
+            request.method == "POST"
+            and request.url.path == "/api/databases/db-1/file-uploads"
+        ):
+            return httpx.Response(
+                200,
+                json={
+                    "upload_token": "db-upload-token",
+                    "mode": "single",
+                    "relative_path": "backup.sql",
+                    "object_key": "databases/db-1/backup.sql",
+                    "size_bytes": 9,
+                    "content_type": "application/sql",
+                    "url": "http://rustfs.test/databases/db-1/backup.sql",
+                    "parts": [],
+                    "expires_in": 21600,
+                },
+            )
+        if request.method == "PUT" and request.url.host == "rustfs.test":
+            assert request.read() == b"select 1;"
+            return httpx.Response(200, headers={"etag": "\"db-etag\""})
+        if (
+            request.method == "POST"
+            and request.url.path
+            == "/api/databases/db-1/file-uploads/db-upload-token/complete"
+        ):
+            return httpx.Response(
+                200,
+                json={
+                    "database_id": "db-1",
+                    "relative_path": "backup.sql",
+                    "object_key": "databases/db-1/backup.sql",
+                    "size_bytes": 9,
+                    "etag": "\"db-etag\"",
+                    "database": database_payload(),
+                },
+            )
+        if (
+            request.method == "GET"
+            and request.url.path == "/api/databases/db-1/files/backup.sql"
+        ):
+            return httpx.Response(
+                200,
+                content=b"select 1;",
+                headers={"content-length": "9"},
+            )
+        return httpx.Response(404, json={"detail": "not found"})
+
+    target = tmp_path / "downloads" / "backup.sql"
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        database = client.upload_database_file(
+            "db-1",
+            source,
+            "backup.sql",
+        )
+        assert database is not None
+        assert database.prefix == "databases/db-1"
+
+        written = client.download_database_file(
+            "db-1",
+            "backup.sql",
+            target,
+            expected_size=9,
+        )
+
+    assert written == 9
+    assert target.read_bytes() == b"select 1;"
+    assert (
+        "GET",
+        "/api/databases/db-1/files/backup.sql",
+    ) in requests
+
+
+def test_client_lists_and_gets_database_details() -> None:
+    file = {
+        "relative_path": "backup.sql",
+        "object_key": "databases/db-1/backup.sql",
+        "size_bytes": 10,
+        "content_type": "application/sql",
+        "etag": "\"etag\"",
+        "uploaded_at": "2026-12-21T10:01:00+00:00",
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET" and request.url.path == "/api/databases":
+            return httpx.Response(200, json={"items": [database_payload()]})
+        if request.method == "GET" and request.url.path == "/api/databases/db-1":
+            return httpx.Response(
+                200,
+                json={**database_payload(), "files": [file]},
+            )
+        return httpx.Response(404, json={"detail": "not found"})
+
+    with YunZhaiClient(
+        endpoint="http://yunzhai.test",
+        transport=httpx.MockTransport(handler),
+    ) as client:
+        items = client.list_databases()
+        details = client.get_database("mysql/prod-backup")
+
+    assert items[0].id == "db-1"
+    assert details.database.name == "mysql/prod-backup"
+    assert details.files[0].relative_path == "backup.sql"
 

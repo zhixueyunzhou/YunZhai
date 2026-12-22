@@ -65,6 +65,13 @@ class DownloadStream:
 
 
 class ModelService:
+    RESOURCE_LABEL = "模型"
+    FILE_LABEL = "模型文件"
+    RESPONSE_MODEL = ModelResponse
+    LIST_RESPONSE_MODEL = ModelListResponse
+    DETAILS_RESPONSE_MODEL = ModelDetailsResponse
+    FILE_RESPONSE_MODEL = ModelFileResponse
+
     def __init__(
         self,
         repository: ModelRepository,
@@ -72,6 +79,136 @@ class ModelService:
     ) -> None:
         self._repository = repository
         self._storage = storage
+
+    def _list_repository_resources(self) -> list[dict]:
+        return self._repository.list_models()
+
+    def _get_repository_resource(self, resource_id: str) -> dict | None:
+        return self._repository.get_model(resource_id)
+
+    def _get_repository_resource_by_name_key(
+        self,
+        name_key: str,
+    ) -> dict | None:
+        return self._repository.get_model_by_name_key(name_key)
+
+    def _create_repository_resource(
+        self,
+        name: str,
+        source_folder: str,
+        bucket: str,
+    ) -> dict:
+        return self._repository.create_model(name, source_folder, bucket)
+
+    def _rename_repository_resource(
+        self,
+        resource_id: str,
+        name: str,
+    ) -> dict | None:
+        return self._repository.rename_model(resource_id, name)
+
+    def _list_repository_files(
+        self,
+        resource_id: str,
+    ) -> list[dict] | None:
+        return self._repository.get_model_files(resource_id)
+
+    def _get_repository_file(
+        self,
+        resource_id: str,
+        relative_path: str,
+    ) -> dict | None:
+        return self._repository.get_model_file(resource_id, relative_path)
+
+    def _record_repository_file(
+        self,
+        resource_id: str,
+        relative_path: str,
+        object_key: str,
+        size_bytes: int,
+        content_type: str,
+        etag: str | None,
+    ) -> dict | None:
+        return self._repository.record_file(
+            resource_id,
+            relative_path,
+            object_key,
+            size_bytes,
+            content_type,
+            etag,
+        )
+
+    def _delete_repository_resource(self, resource_id: str) -> bool:
+        return self._repository.delete_model(resource_id)
+
+    def _complete_repository_resource(
+        self,
+        resource_id: str,
+    ) -> tuple[dict | None, bool]:
+        return self._repository.complete_model(resource_id)
+
+    def _fail_repository_resource(
+        self,
+        resource_id: str,
+        error: str,
+    ) -> dict | None:
+        return self._repository.fail_model(resource_id, error)
+
+    def _resource_response(self, resource: dict) -> ModelResponse:
+        return self.RESPONSE_MODEL.model_validate(resource)
+
+    def _list_response(self, resources: list[dict]) -> ModelListResponse:
+        items = [self._resource_response(resource) for resource in resources]
+        return self.LIST_RESPONSE_MODEL(
+            items=items,
+            total=len(items),
+            total_bytes=sum(item.size_bytes for item in items),
+        )
+
+    def _details_response(
+        self,
+        resource: dict,
+        files: list[dict] | None,
+    ) -> ModelDetailsResponse:
+        return self.DETAILS_RESPONSE_MODEL(
+            **resource,
+            files=[
+                self.FILE_RESPONSE_MODEL.model_validate(file_record)
+                for file_record in (files or [])
+            ],
+        )
+
+    def _upload_response(
+        self,
+        *,
+        resource_id: str,
+        relative_path: str,
+        object_key: str,
+        size_bytes: int,
+        etag: str | None,
+        resource: dict | None,
+    ) -> UploadModelFileResponse:
+        return UploadModelFileResponse(
+            model_id=resource_id,
+            relative_path=relative_path,
+            object_key=object_key,
+            size_bytes=size_bytes,
+            etag=etag,
+            model=self._resource_response(resource) if resource else None,
+        )
+
+    def _delete_response(
+        self,
+        *,
+        resource_id: str,
+        name: str,
+        deleted_objects: int,
+    ) -> DeleteModelResponse:
+        return DeleteModelResponse(
+            id=resource_id,
+            name=name,
+            deleted_objects=deleted_objects,
+        )
 
     @staticmethod
     def _normalize_path(relative_path: str) -> str:
@@ -263,25 +400,20 @@ class ModelService:
 
     def list_models(self) -> ModelListResponse:
         try:
-            models = self._repository.list_models()
+            models = self._list_repository_resources()
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
         indexed_models = [self._index_model_tags(model) for model in models]
-        items = [ModelResponse.model_validate(model) for model in indexed_models]
-        return ModelListResponse(
-            items=items,
-            total=len(items),
-            total_bytes=sum(model.size_bytes for model in items),
-        )
+        return self._list_response(indexed_models)
 
     def create_model(self, payload: CreateModelRequest) -> ModelResponse:
         source_folder = payload.source_folder or PurePosixPath(payload.name).name
         name_key = repo_id_key(payload.name)
         try:
-            if self._repository.get_model_by_name_key(name_key):
+            if self._get_repository_resource_by_name_key(name_key):
                 raise ConflictError(f"仓库名称已存在：{payload.name}")
-            model = self._repository.create_model(
+            model = self._create_repository_resource(
                 payload.name,
                 source_folder,
                 self._storage.bucket,
@@ -291,7 +423,7 @@ class ModelService:
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
-        return ModelResponse.model_validate(model)
+        return self._resource_response(model)
 
     def rename_model(
         self,
@@ -300,39 +432,33 @@ class ModelService:
     ) -> ModelResponse:
         name_key = repo_id_key(payload.name)
         try:
-            model = self._repository.get_model(model_id)
+            model = self._get_repository_resource(model_id)
             if not model:
-                raise NotFoundError("模型不存在")
-            existing = self._repository.get_model_by_name_key(name_key)
+                raise NotFoundError(f"{self.RESOURCE_LABEL}不存在")
+            existing = self._get_repository_resource_by_name_key(name_key)
             if existing and existing["id"] != model_id:
                 raise ConflictError(f"仓库名称已存在：{payload.name}")
-            updated = self._repository.rename_model(model_id, payload.name)
+            updated = self._rename_repository_resource(model_id, payload.name)
         except DuplicateKeyError as exc:
             raise ConflictError(f"仓库名称已存在：{payload.name}") from exc
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
         if not updated:
-            raise NotFoundError("模型不存在")
-        return ModelResponse.model_validate(updated)
+            raise NotFoundError(f"{self.RESOURCE_LABEL}不存在")
+        return self._resource_response(updated)
 
     def get_model_details(self, model_id: str) -> ModelDetailsResponse:
         try:
-            model = self._repository.get_model(model_id)
+            model = self._get_repository_resource(model_id)
             if not model:
-                raise NotFoundError("模型不存在")
-            files = self._repository.get_model_files(model_id)
+                raise NotFoundError(f"{self.RESOURCE_LABEL}不存在")
+            files = self._list_repository_files(model_id)
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
         model = self._index_model_tags(model, files or [])
-        return ModelDetailsResponse(
-            **model,
-            files=[
-                ModelFileResponse.model_validate(file_record)
-                for file_record in (files or [])
-            ],
-        )
+        return self._details_response(model, files)
 
     def get_download_stream(
         self,
@@ -343,10 +469,10 @@ class ModelService:
         normalized_path = self._normalize_path(relative_path)
 
         try:
-            model = self._repository.get_model(model_id)
+            model = self._get_repository_resource(model_id)
             if not model:
-                raise NotFoundError("模型不存在")
-            file_record = self._repository.get_model_file(
+                raise NotFoundError(f"{self.RESOURCE_LABEL}不存在")
+            file_record = self._get_repository_file(
                 model_id,
                 normalized_path,
             )
@@ -354,7 +480,7 @@ class ModelService:
             raise self._mongo_unavailable(exc) from exc
 
         if not file_record:
-            raise NotFoundError("模型文件不存在")
+            raise NotFoundError(f"{self.FILE_LABEL}不存在")
 
         try:
             response = self._storage.get_object(
@@ -379,7 +505,7 @@ class ModelService:
                 "NoSuchKey",
                 "NotFound",
             }:
-                raise NotFoundError("S3 中缺少对应模型文件") from exc
+                raise NotFoundError(f"S3 中缺少对应{self.FILE_LABEL}") from exc
             raise self._storage_unavailable(exc) from exc
         except BotoCoreError as exc:
             raise self._storage_unavailable(exc) from exc
@@ -413,12 +539,12 @@ class ModelService:
         normalized_path = self._normalize_path(relative_path)
 
         try:
-            model = self._repository.get_model(model_id)
+            model = self._get_repository_resource(model_id)
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
         if not model:
-            raise NotFoundError("模型不存在")
+            raise NotFoundError(f"{self.RESOURCE_LABEL}不存在")
 
         object_key = f"{model['prefix']}/{normalized_path}"
         resolved_content_type = (
@@ -438,7 +564,7 @@ class ModelService:
             )
         except (BotoCoreError, ClientError) as exc:
             try:
-                self._repository.fail_model(
+                self._fail_repository_resource(
                     model_id,
                     f"文件 {normalized_path} 写入 RustFS 失败",
                 )
@@ -447,7 +573,7 @@ class ModelService:
             raise self._storage_unavailable(exc) from exc
 
         try:
-            updated_model = self._repository.record_file(
+            updated_model = self._record_repository_file(
                 model_id,
                 normalized_path,
                 object_key,
@@ -458,17 +584,13 @@ class ModelService:
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
-        return UploadModelFileResponse(
-            model_id=model_id,
+        return self._upload_response(
+            resource_id=model_id,
             relative_path=normalized_path,
             object_key=object_key,
             size_bytes=size_bytes,
             etag=etag,
-            model=(
-                ModelResponse.model_validate(updated_model)
-                if updated_model
-                else None
-            ),
+            resource=updated_model,
         )
 
     @staticmethod
@@ -502,12 +624,12 @@ class ModelService:
         )
 
         try:
-            model = self._repository.get_model(model_id)
+            model = self._get_repository_resource(model_id)
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
         if not model:
-            raise NotFoundError("模型不存在")
+            raise NotFoundError(f"{self.RESOURCE_LABEL}不存在")
 
         object_key = f"{model['prefix']}/{normalized_path}"
         try:
@@ -669,7 +791,7 @@ class ModelService:
             else None
         )
         try:
-            updated_model = self._repository.record_file(
+            updated_model = self._record_repository_file(
                 model_id,
                 relative_path,
                 object_key,
@@ -685,20 +807,20 @@ class ModelService:
                 self._storage.delete_object(object_key)
             except (BotoCoreError, ClientError):
                 pass
-            raise NotFoundError("模型不存在")
+            raise NotFoundError(f"{self.RESOURCE_LABEL}不存在")
 
         try:
             self._repository.delete_upload_session(upload_token, model_id)
         except PyMongoError as exc:
             logger.warning("清理上传会话失败", exc_info=exc)
 
-        return UploadModelFileResponse(
-            model_id=model_id,
+        return self._upload_response(
+            resource_id=model_id,
             relative_path=relative_path,
             object_key=object_key,
             size_bytes=actual_size,
             etag=etag,
-            model=ModelResponse.model_validate(updated_model),
+            resource=updated_model,
         )
 
     def abort_file_upload(self, model_id: str, upload_token: str) -> None:
@@ -736,12 +858,12 @@ class ModelService:
         payload: DeleteModelRequest,
     ) -> DeleteModelResponse:
         try:
-            model = self._repository.get_model(model_id)
+            model = self._get_repository_resource(model_id)
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
         if not model:
-            raise NotFoundError("模型不存在")
+            raise NotFoundError(f"{self.RESOURCE_LABEL}不存在")
         if repo_id_key(payload.confirm_name) != repo_id_key(str(model["name"])):
             raise BadRequestError(
                 f"确认信息不匹配，请输入完整仓库 ID：{model['name']}"
@@ -753,39 +875,39 @@ class ModelService:
             raise self._storage_unavailable(exc) from exc
 
         try:
-            deleted = self._repository.delete_model(model_id)
+            deleted = self._delete_repository_resource(model_id)
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
         if not deleted:
-            raise NotFoundError("模型不存在")
+            raise NotFoundError(f"{self.RESOURCE_LABEL}不存在")
 
-        return DeleteModelResponse(
-            id=model_id,
+        return self._delete_response(
+            resource_id=model_id,
             name=str(model["name"]),
             deleted_objects=deleted_objects,
         )
 
     def complete_model(self, model_id: str) -> ModelResponse:
         try:
-            model, has_files = self._repository.complete_model(model_id)
+            model, has_files = self._complete_repository_resource(model_id)
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
         if not model:
-            raise NotFoundError("模型不存在")
+            raise NotFoundError(f"{self.RESOURCE_LABEL}不存在")
         if not has_files:
             try:
-                self._repository.fail_model(
+                self._fail_repository_resource(
                     model_id,
-                    "模型目录中没有可上传的文件",
+                    f"{self.RESOURCE_LABEL}目录中没有可上传的文件",
                 )
             except PyMongoError as exc:
                 raise self._mongo_unavailable(exc) from exc
-            raise BadRequestError("模型目录中没有可上传的文件")
+            raise BadRequestError(f"{self.RESOURCE_LABEL}目录中没有可上传的文件")
 
         indexed_model = self._index_model_tags(model)
-        return ModelResponse.model_validate(indexed_model)
+        return self._resource_response(indexed_model)
 
     def fail_model(
         self,
@@ -794,7 +916,7 @@ class ModelService:
     ) -> ModelResponse:
         error_message = (reason or "").strip() or "浏览器端上传未完成"
         try:
-            model = self._repository.fail_model(
+            model = self._fail_repository_resource(
                 model_id,
                 error_message,
             )
@@ -802,5 +924,5 @@ class ModelService:
             raise self._mongo_unavailable(exc) from exc
 
         if not model:
-            raise NotFoundError("模型不存在")
-        return ModelResponse.model_validate(model)
+            raise NotFoundError(f"{self.RESOURCE_LABEL}不存在")
+        return self._resource_response(model)

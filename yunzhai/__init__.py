@@ -1,6 +1,8 @@
 from importlib.metadata import PackageNotFoundError, version
 
 from .client import (
+    DatabaseDetails,
+    DatabaseInfo,
     ModelDetails,
     ModelFile,
     ModelInfo,
@@ -14,6 +16,8 @@ except PackageNotFoundError:
     __version__ = "0.1.0"
 
 __all__ = [
+    "DatabaseDetails",
+    "DatabaseInfo",
     "ModelDetails",
     "ModelFile",
     "ModelInfo",

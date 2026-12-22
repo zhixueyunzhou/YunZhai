@@ -1,4 +1,5 @@
 export type ModelStatus = 'uploading' | 'ready' | 'failed'
+export type RepositoryKind = 'model' | 'database'
 
 export interface ModelFacets {
   tasks: string[]
@@ -29,8 +30,28 @@ export interface ModelRecord {
   updated_at: string
 }
 
+export interface DatabaseRecord {
+  id: string
+  name: string
+  source_folder: string
+  bucket: string
+  prefix: string
+  status: ModelStatus
+  file_count: number
+  size_bytes: number
+  error: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface ModelsResponse {
   items: ModelRecord[]
+  total: number
+  total_bytes: number
+}
+
+export interface DatabasesResponse {
+  items: DatabaseRecord[]
   total: number
   total_bytes: number
 }
@@ -48,11 +69,18 @@ export interface ModelDetails extends ModelRecord {
   files: ModelFile[]
 }
 
+export interface DatabaseDetails extends DatabaseRecord {
+  files: ModelFile[]
+}
+
 export interface StorageFolder {
   name: string
   prefix: string
+  resource_type: RepositoryKind | null
   model_id: string | null
   model_name: string | null
+  database_id: string | null
+  database_name: string | null
   file_count: number | null
   size_bytes: number | null
   updated_at: string | null
@@ -66,8 +94,11 @@ export interface StorageObject {
   etag: string | null
   last_modified: string | null
   storage_class: string | null
+  resource_type: RepositoryKind | null
   model_id: string | null
   model_name: string | null
+  database_id: string | null
+  database_name: string | null
   relative_path: string | null
 }
 
@@ -82,6 +113,12 @@ export interface StorageBrowseResponse {
 }
 
 export interface DeleteModelResponse {
+  id: string
+  name: string
+  deleted_objects: number
+}
+
+export interface DeleteDatabaseResponse {
   id: string
   name: string
   deleted_objects: number

@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 
 from app.core.config import Settings
 from app.repositories.model_repository import ModelRepository
+from app.services.database_service import DatabaseService
 from app.services.model_service import ModelService
 from app.services.settings_service import SettingsService
 from app.services.storage_service import StorageService
@@ -28,6 +29,10 @@ async def get_model_service(request: Request) -> ModelService:
     return request.app.state.model_service
 
 
+async def get_database_service(request: Request) -> DatabaseService:
+    return request.app.state.database_service
+
+
 async def get_settings_service(request: Request) -> SettingsService:
     return request.app.state.settings_service
 
@@ -40,5 +45,6 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 RepositoryDep = Annotated[ModelRepository, Depends(get_repository)]
 StorageDep = Annotated[ObjectStorage, Depends(get_storage)]
 ModelServiceDep = Annotated[ModelService, Depends(get_model_service)]
+DatabaseServiceDep = Annotated[DatabaseService, Depends(get_database_service)]
 SettingsServiceDep = Annotated[SettingsService, Depends(get_settings_service)]
 StorageServiceDep = Annotated[StorageService, Depends(get_storage_service)]

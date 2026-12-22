@@ -32,8 +32,10 @@ class StorageService:
         self,
         repository: ModelRepository,
         storage: ObjectStorage,
+        database_repository: Any | None = None,
     ) -> None:
         self._repository = repository
+        self._database_repository = database_repository
         self._storage = storage
 
     @staticmethod
@@ -89,6 +91,17 @@ class StorageService:
             logger.warning("读取模型列表失败，将仅按 S3 对象展示", exc_info=exc)
             return []
 
+    def _list_databases(self) -> list[dict[str, Any]]:
+        repository = self._database_repository
+        list_databases = getattr(repository, "list_databases", None)
+        if not callable(list_databases):
+            return []
+        try:
+            return list_databases()
+        except PyMongoError as exc:
+            logger.warning("读取数据库列表失败，将仅按 S3 对象展示", exc_info=exc)
+            return []
+
     def browse(
         self,
         prefix: str | None = None,
@@ -114,45 +127,69 @@ class StorageService:
             raise StorageUnavailableError() from exc
 
         models = self._list_models()
-        models_by_prefix = {
-            _prefix_with_slash(model.get("prefix")): model
-            for model in models
-            if model.get("prefix")
-        }
-        model_prefixes = sorted(
-            (
-                (_prefix_with_slash(model.get("prefix")), model)
+        databases = self._list_databases()
+        prefixes_by_kind = {
+            "model": {
+                _prefix_with_slash(model.get("prefix")): model
                 for model in models
                 if model.get("prefix")
+            },
+            "database": {
+                _prefix_with_slash(database.get("prefix")): database
+                for database in databases
+                if database.get("prefix")
+            },
+        }
+        all_prefixes = sorted(
+            (
+                (prefix, kind, resource)
+                for kind, prefix_map in prefixes_by_kind.items()
+                for prefix, resource in prefix_map.items()
             ),
             key=lambda item: len(item[0]),
             reverse=True,
         )
-        model_files_cache: dict[str, dict[str, dict[str, Any]]] = {}
+        files_cache: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
 
-        def model_for_key(key: str) -> dict[str, Any] | None:
-            for model_prefix, model in model_prefixes:
-                if key.startswith(model_prefix):
-                    return model
+        def owner_for_key(key: str) -> tuple[str, dict[str, Any]] | None:
+            for owner_prefix, kind, resource in all_prefixes:
+                if key.startswith(owner_prefix):
+                    return kind, resource
             return None
 
-        def files_for_model(model_id: str) -> dict[str, dict[str, Any]]:
-            if model_id not in model_files_cache:
+        def files_for_owner(
+            kind: str,
+            resource_id: str,
+        ) -> dict[str, dict[str, Any]]:
+            cache_key = (kind, resource_id)
+            if cache_key not in files_cache:
                 try:
-                    records = self._repository.get_model_files(model_id) or []
+                    if kind == "database":
+                        getter = getattr(
+                            self._database_repository,
+                            "get_database_files",
+                            None,
+                        )
+                        records = getter(resource_id) if callable(getter) else []
+                    else:
+                        records = (
+                            self._repository.get_model_files(resource_id) or []
+                        )
+                    records = records or []
                 except PyMongoError as exc:
                     logger.warning(
-                        "读取模型文件元数据失败: %s",
-                        model_id,
+                        "读取仓库文件元数据失败: %s/%s",
+                        kind,
+                        resource_id,
                         exc_info=exc,
                     )
                     records = []
-                model_files_cache[model_id] = {
+                files_cache[cache_key] = {
                     str(record.get("object_key") or ""): record
                     for record in records
                     if record.get("object_key")
                 }
-            return model_files_cache[model_id]
+            return files_cache[cache_key]
 
         folders: list[StorageFolderResponse] = []
         seen_folders: set[str] = set()
@@ -164,10 +201,22 @@ class StorageService:
                 continue
             seen_folders.add(folder_prefix)
 
-            exact_model = models_by_prefix.get(folder_prefix)
-            owner = exact_model or model_for_key(folder_prefix)
+            exact_model = prefixes_by_kind["model"].get(folder_prefix)
+            exact_database = prefixes_by_kind["database"].get(folder_prefix)
+            exact_kind: str | None = None
+            exact_owner: dict[str, Any] | None = None
             if exact_model:
-                folder_name = str(exact_model.get("name") or "").strip()
+                exact_kind = "model"
+                exact_owner = exact_model
+            elif exact_database:
+                exact_kind = "database"
+                exact_owner = exact_database
+
+            matched_owner = owner_for_key(folder_prefix)
+            owner_kind = exact_kind or (matched_owner[0] if matched_owner else None)
+            owner = exact_owner or (matched_owner[1] if matched_owner else None)
+            if exact_owner:
+                folder_name = str(exact_owner.get("name") or "").strip()
             else:
                 folder_name = folder_prefix.rstrip("/").rsplit("/", 1)[-1]
             if not folder_name:
@@ -177,14 +226,17 @@ class StorageService:
             size_bytes: int | None = None
             updated_at: str | None = None
 
-            if exact_model:
-                file_count = int(exact_model.get("file_count") or 0)
-                size_bytes = int(exact_model.get("size_bytes") or 0)
-                updated_at = self._isoformat(exact_model.get("updated_at"))
-            elif owner:
+            if exact_owner:
+                file_count = int(exact_owner.get("file_count") or 0)
+                size_bytes = int(exact_owner.get("size_bytes") or 0)
+                updated_at = self._isoformat(exact_owner.get("updated_at"))
+            elif owner and owner_kind:
                 matched_files = [
                     record
-                    for key, record in files_for_model(str(owner["id"])).items()
+                    for key, record in files_for_owner(
+                        owner_kind,
+                        str(owner["id"]),
+                    ).items()
                     if key.startswith(folder_prefix)
                 ]
                 file_count = len(matched_files)
@@ -203,10 +255,25 @@ class StorageService:
                 StorageFolderResponse(
                     name=folder_name,
                     prefix=folder_prefix,
-                    model_id=str(owner["id"]) if owner else None,
+                    resource_type=owner_kind,  # type: ignore[arg-type]
+                    model_id=(
+                        str(owner["id"])
+                        if owner and owner_kind == "model"
+                        else None
+                    ),
                     model_name=(
                         str(owner.get("name") or "") or None
-                        if owner
+                        if owner and owner_kind == "model"
+                        else None
+                    ),
+                    database_id=(
+                        str(owner["id"])
+                        if owner and owner_kind == "database"
+                        else None
+                    ),
+                    database_name=(
+                        str(owner.get("name") or "") or None
+                        if owner and owner_kind == "database"
                         else None
                     ),
                     file_count=file_count,
@@ -230,11 +297,16 @@ class StorageService:
                 continue
             seen_keys.add(key)
 
-            owner = model_for_key(key)
+            owner_match = owner_for_key(key)
+            owner_kind = owner_match[0] if owner_match else None
+            owner = owner_match[1] if owner_match else None
             record: dict[str, Any] | None = None
             relative_path: str | None = None
-            if owner:
-                record = files_for_model(str(owner["id"])).get(key)
+            if owner and owner_kind:
+                record = files_for_owner(
+                    owner_kind,
+                    str(owner["id"]),
+                ).get(key)
                 owner_prefix = _prefix_with_slash(owner.get("prefix"))
                 if owner_prefix and key.startswith(owner_prefix):
                     relative_path = key[len(owner_prefix) :]
@@ -264,10 +336,25 @@ class StorageService:
                     storage_class=(
                         str(item.get("StorageClass") or "") or "STANDARD"
                     ),
-                    model_id=str(owner["id"]) if owner else None,
+                    resource_type=owner_kind,  # type: ignore[arg-type]
+                    model_id=(
+                        str(owner["id"])
+                        if owner and owner_kind == "model"
+                        else None
+                    ),
                     model_name=(
                         str(owner.get("name") or "") or None
-                        if owner
+                        if owner and owner_kind == "model"
+                        else None
+                    ),
+                    database_id=(
+                        str(owner["id"])
+                        if owner and owner_kind == "database"
+                        else None
+                    ),
+                    database_name=(
+                        str(owner.get("name") or "") or None
+                        if owner and owner_kind == "database"
                         else None
                     ),
                     relative_path=relative_path,
