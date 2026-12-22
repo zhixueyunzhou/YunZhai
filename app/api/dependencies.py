@@ -8,6 +8,7 @@ from app.core.config import Settings
 from app.repositories.model_repository import ModelRepository
 from app.services.model_service import ModelService
 from app.services.settings_service import SettingsService
+from app.services.storage_service import StorageService
 from app.storage.object_storage import ObjectStorage
 
 
@@ -31,8 +32,13 @@ async def get_settings_service(request: Request) -> SettingsService:
     return request.app.state.settings_service
 
 
+async def get_storage_service(request: Request) -> StorageService:
+    return request.app.state.storage_service
+
+
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 RepositoryDep = Annotated[ModelRepository, Depends(get_repository)]
 StorageDep = Annotated[ObjectStorage, Depends(get_storage)]
 ModelServiceDep = Annotated[ModelService, Depends(get_model_service)]
 SettingsServiceDep = Annotated[SettingsService, Depends(get_settings_service)]
+StorageServiceDep = Annotated[StorageService, Depends(get_storage_service)]

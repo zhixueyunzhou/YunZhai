@@ -48,6 +48,39 @@ export interface ModelDetails extends ModelRecord {
   files: ModelFile[]
 }
 
+export interface StorageFolder {
+  name: string
+  prefix: string
+  model_id: string | null
+  model_name: string | null
+  file_count: number | null
+  size_bytes: number | null
+  updated_at: string | null
+}
+
+export interface StorageObject {
+  name: string
+  key: string
+  size_bytes: number
+  content_type: string | null
+  etag: string | null
+  last_modified: string | null
+  storage_class: string | null
+  model_id: string | null
+  model_name: string | null
+  relative_path: string | null
+}
+
+export interface StorageBrowseResponse {
+  bucket: string
+  prefix: string
+  folders: StorageFolder[]
+  files: StorageObject[]
+  truncated: boolean
+  page_size: number
+  next_continuation_token: string | null
+}
+
 export interface DeleteModelResponse {
   id: string
   name: string

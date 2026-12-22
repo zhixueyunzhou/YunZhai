@@ -241,6 +241,25 @@ class ObjectStorage:
         self.ensure_bucket()
         return self._client.head_object(Bucket=self.bucket, Key=object_key)
 
+    def list_objects(
+        self,
+        prefix: str = "",
+        delimiter: str = "/",
+        max_keys: int = 1000,
+        continuation_token: str | None = None,
+    ) -> dict[str, Any]:
+        self.ensure_bucket()
+        kwargs: dict[str, Any] = {
+            "Bucket": self.bucket,
+            "Delimiter": delimiter,
+            "MaxKeys": max_keys,
+        }
+        if prefix:
+            kwargs["Prefix"] = prefix
+        if continuation_token:
+            kwargs["ContinuationToken"] = continuation_token
+        return self._client.list_objects_v2(**kwargs)
+
     def delete_object(self, object_key: str) -> None:
         self.ensure_bucket()
         self._client.delete_object(Bucket=self.bucket, Key=object_key)

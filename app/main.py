@@ -14,6 +14,7 @@ from app.core.lifespan import lifespan
 from app.repositories.model_repository import ModelRepository
 from app.services.model_service import ModelService
 from app.services.settings_service import SettingsService
+from app.services.storage_service import StorageService
 from app.storage.object_storage import ObjectStorage
 
 
@@ -31,6 +32,7 @@ def create_app(
     )
     app_storage = storage if storage is not None else ObjectStorage(app_settings)
     model_service = ModelService(app_repository, app_storage)
+    storage_service = StorageService(app_repository, app_storage)
     app_settings_service = (
         settings_service
         if settings_service is not None
@@ -50,6 +52,7 @@ def create_app(
     app.state.repository = app_repository
     app.state.storage = app_storage
     app.state.model_service = model_service
+    app.state.storage_service = storage_service
     app.state.settings_service = app_settings_service
     app.state.frontend_dist = resolved_frontend_dist
 

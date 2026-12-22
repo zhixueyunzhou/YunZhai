@@ -37,6 +37,7 @@ def test_create_app_registers_expected_routes(tmp_path: Path) -> None:
         "/api/runtime",
         "/api/settings",
         "/api/system/restart",
+        "/api/storage/objects",
         "/api/models",
         "/api/models/{model_id}",
         "/api/models/{model_id}/files",

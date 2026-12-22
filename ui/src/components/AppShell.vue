@@ -40,6 +40,7 @@ const pageTitle = computed(() => String(route.meta.title ?? '首页'))
 const pageSection = computed(() => String(route.meta.section ?? 'YunZhai'))
 const isDashboard = computed(() => route.name === 'dashboard')
 const isHome = computed(() => route.name === 'home')
+const isStorage = computed(() => route.name === 'storage')
 const isModelArea = computed(
   () => route.name === 'models' || route.name === 'model-detail',
 )
@@ -64,7 +65,7 @@ onMounted(() => {
 <template>
   <div
     class="min-h-screen bg-white text-ink"
-    :class="isDashboard || isHome ? 'h-screen overflow-hidden' : ''"
+    :class="isDashboard || isHome || isStorage ? 'h-screen overflow-hidden' : ''"
   >
     <Transition
       enter-active-class="transition duration-200"
@@ -164,7 +165,10 @@ onMounted(() => {
 
     <div
       class="flex min-h-screen flex-col"
-      :class="isHome ? 'h-screen overflow-hidden' : 'lg:pl-[248px]'"
+      :class="[
+        isHome ? 'h-screen overflow-hidden' : 'lg:pl-[248px]',
+        isStorage ? 'h-screen min-h-0' : '',
+      ]"
     >
       <header
         v-if="!isHome"
@@ -200,6 +204,8 @@ onMounted(() => {
             ? 'h-screen min-h-0 max-w-none flex-none overflow-hidden'
             : isDashboard
               ? 'h-[calc(100vh-68px)] min-h-0 max-w-none flex-none overflow-hidden'
+              : isStorage
+                ? 'h-full min-h-0 max-w-none flex-1 overflow-hidden'
               : [
                   'flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8',
                   isModelArea ? 'max-w-none' : 'max-w-[1540px]',
