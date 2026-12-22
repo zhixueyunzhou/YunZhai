@@ -610,11 +610,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-3 p-4 lg:px-6 lg:py-4">
+  <div class="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col gap-5 p-5 sm:p-6 lg:px-8 lg:py-6">
     <header
       class="flex shrink-0 min-w-0 flex-col justify-between gap-3 lg:flex-row lg:items-end"
     >
-      <div class="min-w-0 space-y-2">
+      <div class="min-w-0 space-y-3">
         <div class="flex min-w-0 flex-wrap items-baseline gap-3">
           <h1 class="min-w-0 text-2xl font-bold tracking-[-0.03em] text-ink">
             <button
@@ -686,7 +686,7 @@ onBeforeUnmount(() => {
       <div class="flex shrink-0 flex-wrap items-center gap-2">
         <button
           type="button"
-          class="inline-flex h-8 items-center gap-2 rounded-lg border border-ink/10 bg-surface px-3 text-sm font-medium text-ink transition hover:bg-black/[0.03] disabled:opacity-50"
+          class="inline-flex h-9 items-center gap-2 rounded-lg border border-ink/10 bg-surface px-4 text-sm font-medium text-ink transition hover:bg-black/[0.03] disabled:opacity-50"
           :disabled="loading || browseLoading"
           @click="refreshStorage"
         >
@@ -695,7 +695,7 @@ onBeforeUnmount(() => {
         </button>
         <RouterLink
           :to="{ name: 'upload' }"
-          class="inline-flex h-8 items-center gap-2 rounded-lg bg-elevated px-3 text-sm font-semibold text-white transition hover:bg-jade-dark"
+          class="inline-flex h-9 items-center gap-2 rounded-lg bg-elevated px-4 text-sm font-semibold text-white transition hover:bg-jade-dark"
         >
           <AppIcon name="upload" class="h-4 w-4" />
           上传仓库
@@ -711,7 +711,7 @@ onBeforeUnmount(() => {
         <li>
           <button
             type="button"
-            class="inline-flex min-h-8 items-center border-b-2 border-jade px-3 py-1.5 text-sm font-medium text-jade"
+            class="inline-flex min-h-10 items-center border-b-2 border-jade px-4 py-2 text-sm font-medium text-jade"
             aria-current="page"
           >
             文件列表
@@ -740,13 +740,13 @@ onBeforeUnmount(() => {
       </div>
 
       <section
-        class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-ink/10 bg-surface"
+        class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-ink/10 bg-surface"
       >
         <div
-          class="flex shrink-0 min-w-0 flex-wrap items-center justify-between gap-3 border-b border-ink/8 p-2"
+          class="flex shrink-0 min-w-0 flex-wrap items-center justify-between gap-4 border-b border-ink/8 px-4 py-3 sm:px-5"
         >
           <div class="flex min-w-0 flex-1 items-center gap-2">
-            <div class="relative w-full max-w-sm">
+            <div class="relative w-full max-w-md">
               <AppIcon
                 name="search"
                 class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft"
@@ -756,7 +756,7 @@ onBeforeUnmount(() => {
                 type="search"
                 aria-label="筛选当前页"
                 placeholder="筛选当前页"
-                class="h-8 w-full rounded-lg border border-ink/10 bg-surface pl-9 pr-8 text-sm text-ink outline-none transition placeholder:text-ink-soft focus:border-jade/40 focus:ring-4 focus:ring-jade/10"
+                class="h-9 w-full rounded-lg border border-ink/10 bg-surface pl-9 pr-9 text-sm text-ink outline-none transition placeholder:text-ink-soft focus:border-jade/40 focus:ring-4 focus:ring-jade/10"
               />
               <button
                 v-if="searchQuery"
@@ -776,7 +776,7 @@ onBeforeUnmount(() => {
             </span>
             <button
               type="button"
-              class="grid h-8 w-8 place-items-center rounded-lg text-ink-soft transition hover:bg-black/[0.05] hover:text-ink disabled:opacity-45"
+              class="grid h-9 w-9 place-items-center rounded-lg text-ink-soft transition hover:bg-black/[0.05] hover:text-ink disabled:opacity-45"
               :disabled="browseLoading"
               aria-label="刷新目录"
               title="刷新目录"
@@ -788,7 +788,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="min-h-0 flex-1 overflow-auto">
-          <table class="h-full w-full min-w-[640px] table-fixed text-sm [&_td]:align-middle">
+          <table class="w-full min-w-[640px] table-fixed text-sm [&_td]:align-middle">
             <colgroup>
               <col />
               <col class="w-[110px]" />
@@ -796,28 +796,28 @@ onBeforeUnmount(() => {
               <col class="w-[104px]" />
             </colgroup>
             <thead class="bg-paper">
-              <tr class="h-8 border-b border-ink/8">
+              <tr class="h-10 border-b border-ink/8">
                 <th
                   scope="col"
-                  class="px-4 py-1.5 text-left font-mono text-[11px] font-medium uppercase tracking-wider text-ink-soft"
+                  class="px-5 py-3 text-left font-mono text-[11px] font-medium uppercase tracking-wider text-ink-soft"
                 >
                   对象
                 </th>
                 <th
                   scope="col"
-                  class="px-4 py-1.5 text-right font-mono text-[11px] font-medium uppercase tracking-wider text-ink-soft"
+                  class="px-5 py-3 text-right font-mono text-[11px] font-medium uppercase tracking-wider text-ink-soft"
                 >
                   大小
                 </th>
                 <th
                   scope="col"
-                  class="px-4 py-1.5 text-left font-mono text-[11px] font-medium uppercase tracking-wider text-ink-soft"
+                  class="px-5 py-3 text-left font-mono text-[11px] font-medium uppercase tracking-wider text-ink-soft"
                 >
                   最后修改时间
                 </th>
                 <th
                   scope="col"
-                  class="px-4 py-1.5 text-right font-mono text-[11px] font-medium uppercase tracking-wider text-ink-soft"
+                  class="px-5 py-3 text-right font-mono text-[11px] font-medium uppercase tracking-wider text-ink-soft"
                 >
                   操作
                 </th>
@@ -825,7 +825,7 @@ onBeforeUnmount(() => {
             </thead>
             <tbody class="divide-y divide-ink/8">
               <tr v-if="browseLoading && !listing">
-                <td colspan="4" class="px-4 py-12 text-center">
+                <td colspan="4" class="px-5 py-16 text-center">
                   <span
                     class="mx-auto block h-5 w-5 animate-spin rounded-full border-2 border-ink/15 border-t-jade"
                   />
@@ -834,7 +834,7 @@ onBeforeUnmount(() => {
               </tr>
 
               <tr v-else-if="browseError && !listing">
-                <td colspan="4" class="px-4 py-12 text-center" role="alert">
+                <td colspan="4" class="px-5 py-16 text-center" role="alert">
                   <span
                     class="mx-auto grid h-10 w-10 place-items-center rounded-lg bg-red-50 text-red-700"
                   >
@@ -855,7 +855,7 @@ onBeforeUnmount(() => {
               </tr>
 
               <tr v-else-if="listing && visibleCount === 0">
-                <td colspan="4" class="px-4 py-12 text-center">
+                <td colspan="4" class="px-5 py-16 text-center">
                   <span
                     class="mx-auto grid h-10 w-10 place-items-center rounded-lg bg-paper text-ink-soft"
                   >
@@ -891,7 +891,7 @@ onBeforeUnmount(() => {
                   :key="folder.prefix"
                   class="transition-colors hover:bg-paper/80"
                 >
-                  <td class="min-w-0 px-4 py-0.5">
+                  <td class="min-w-0 px-5 py-3">
                     <button
                       type="button"
                       class="flex min-w-0 max-w-full items-center gap-2 text-start text-jade hover:underline"
@@ -919,18 +919,18 @@ onBeforeUnmount(() => {
                     </button>
                   </td>
                   <td
-                    class="px-4 py-0.5 text-right tabular-nums text-ink-soft"
+                    class="px-5 py-3 text-right tabular-nums text-ink-soft"
                     :title="folderTitle(folder)"
                   >
                     -
                   </td>
                   <td
-                    class="px-4 py-0.5 whitespace-nowrap text-ink-soft"
+                    class="px-5 py-3 whitespace-nowrap text-ink-soft"
                     :title="folder.updated_at || undefined"
                   >
                     -
                   </td>
-                  <td class="px-4 py-0.5 text-right">
+                  <td class="px-5 py-3 text-right">
                     <button
                       type="button"
                       class="inline-grid h-6 w-6 place-items-center rounded-md text-ink-soft transition hover:bg-black/[0.05] hover:text-ink"
@@ -948,7 +948,7 @@ onBeforeUnmount(() => {
                   :key="file.key"
                   class="transition-colors hover:bg-paper/80"
                 >
-                  <td class="min-w-0 px-4 py-0.5">
+                  <td class="min-w-0 px-5 py-3">
                     <button
                       type="button"
                       class="flex min-w-0 max-w-full items-center gap-2 text-start text-jade hover:underline"
@@ -967,13 +967,13 @@ onBeforeUnmount(() => {
                       <span class="min-w-0 truncate">{{ file.name }}</span>
                     </button>
                   </td>
-                  <td class="px-4 py-0.5 text-right tabular-nums text-ink-soft">
+                  <td class="px-5 py-3 text-right tabular-nums text-ink-soft">
                     {{ formatBytes(file.size_bytes) }}
                   </td>
-                  <td class="px-4 py-0.5 whitespace-nowrap tabular-nums text-ink-soft">
+                  <td class="px-5 py-3 whitespace-nowrap tabular-nums text-ink-soft">
                     {{ formatDateTime(file.last_modified) }}
                   </td>
-                  <td class="px-4 py-0.5">
+                  <td class="px-5 py-3">
                     <div class="flex items-center justify-end gap-0.5">
                       <button
                         type="button"
@@ -1005,7 +1005,7 @@ onBeforeUnmount(() => {
 
         <footer
           v-if="listing"
-          class="flex shrink-0 flex-col gap-2 border-t border-ink/8 px-3 py-1.5 text-xs text-ink-soft sm:flex-row sm:items-center sm:justify-between"
+          class="flex shrink-0 flex-col gap-3 border-t border-ink/8 px-5 py-3.5 text-xs text-ink-soft sm:flex-row sm:items-center sm:justify-between"
         >
           <p class="min-w-0 truncate font-mono">{{ currentS3Path }}</p>
 
@@ -1014,7 +1014,7 @@ onBeforeUnmount(() => {
               <span>每页</span>
               <select
                 v-model.number="pageSize"
-                class="h-7 rounded-lg border border-ink/10 bg-surface px-2 text-xs text-ink outline-none transition focus:border-jade/40 focus:ring-2 focus:ring-jade/10 disabled:opacity-50"
+                class="h-8 rounded-lg border border-ink/10 bg-surface px-2.5 text-xs text-ink outline-none transition focus:border-jade/40 focus:ring-2 focus:ring-jade/10 disabled:opacity-50"
                 :disabled="browseLoading"
                 aria-label="每页显示数量"
                 @change="changePageSize"
@@ -1033,7 +1033,7 @@ onBeforeUnmount(() => {
 
             <button
               type="button"
-              class="inline-flex h-7 items-center gap-1 rounded-lg border border-ink/10 bg-surface px-2.5 font-semibold text-ink transition hover:bg-black/[0.03] disabled:cursor-not-allowed disabled:opacity-40"
+              class="inline-flex h-8 items-center gap-1 rounded-lg border border-ink/10 bg-surface px-3 font-semibold text-ink transition hover:bg-black/[0.03] disabled:cursor-not-allowed disabled:opacity-40"
               :disabled="currentPage <= 1 || browseLoading"
               @click="goToPreviousPage"
             >
@@ -1041,13 +1041,13 @@ onBeforeUnmount(() => {
               上一页
             </button>
 
-            <span class="inline-flex h-7 min-w-14 items-center justify-center rounded-lg bg-paper px-2 font-semibold text-ink">
+            <span class="inline-flex h-8 min-w-16 items-center justify-center rounded-lg bg-paper px-3 font-semibold text-ink">
               第 {{ currentPage }} 页
             </span>
 
             <button
               type="button"
-              class="inline-flex h-7 items-center gap-1 rounded-lg border border-ink/10 bg-surface px-2.5 font-semibold text-ink transition hover:bg-black/[0.03] disabled:cursor-not-allowed disabled:opacity-40"
+              class="inline-flex h-8 items-center gap-1 rounded-lg border border-ink/10 bg-surface px-3 font-semibold text-ink transition hover:bg-black/[0.03] disabled:cursor-not-allowed disabled:opacity-40"
               :disabled="!hasNextPage || browseLoading"
               @click="goToNextPage"
             >
@@ -1086,10 +1086,10 @@ onBeforeUnmount(() => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="object-details-title"
-            class="absolute bottom-3 right-3 flex max-h-[min(720px,calc(100dvh-1.5rem))] w-[calc(100%-1.5rem)] max-w-[420px] flex-col overflow-hidden rounded-2xl border border-ink/10 bg-surface shadow-2xl sm:bottom-4 sm:right-4 sm:max-h-[min(760px,calc(100dvh-2rem))] sm:w-[calc(100%-2rem)]"
+            class="absolute right-5 top-5 flex max-h-[min(740px,calc(100dvh-2.5rem))] w-[calc(100%-2.5rem)] max-w-[440px] flex-col overflow-hidden rounded-2xl border border-ink/10 bg-surface shadow-2xl sm:right-8 sm:top-8 sm:max-h-[min(780px,calc(100dvh-4rem))] sm:w-[calc(100%-4rem)]"
           >
             <header
-              class="flex items-center justify-between gap-4 border-b border-ink/10 px-5 py-4"
+              class="flex items-center justify-between gap-5 border-b border-ink/10 px-6 py-5"
             >
               <div>
                 <p class="text-xs font-bold uppercase tracking-[0.14em] text-jade">
@@ -1112,8 +1112,8 @@ onBeforeUnmount(() => {
               </button>
             </header>
 
-            <div class="flex-1 overflow-y-auto px-5 py-5">
-              <div class="flex items-start gap-3.5 rounded-xl border border-ink/8 bg-paper p-4">
+            <div class="flex-1 overflow-y-auto px-6 py-7">
+              <div class="flex items-start gap-4 rounded-xl border border-ink/8 bg-paper p-5">
                 <span
                   class="grid h-10 w-10 shrink-0 place-items-center rounded-lg"
                   :class="objectIconTone(selectedObject)"
@@ -1131,42 +1131,42 @@ onBeforeUnmount(() => {
                 </div>
               </div>
 
-              <section class="mt-5">
+              <section class="mt-8">
                 <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-ink-soft">
                   基本信息
                 </h3>
-                <dl class="mt-2 divide-y divide-ink/8 border-y border-ink/8">
-                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-3">
+                <dl class="mt-3 divide-y divide-ink/8 border-y border-ink/8">
+                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-4 py-4">
                     <dt class="text-xs font-medium text-ink-soft">Object Key</dt>
                     <dd class="break-all text-right font-mono text-xs font-semibold text-ink">
                       {{ selectedObject.key }}
                     </dd>
                   </div>
-                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-3">
+                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-4 py-4">
                     <dt class="text-xs font-medium text-ink-soft">文件大小</dt>
                     <dd class="text-right text-sm font-semibold text-ink">
                       {{ formatBytes(selectedObject.size_bytes) }}
                     </dd>
                   </div>
-                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-3">
+                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-4 py-4">
                     <dt class="text-xs font-medium text-ink-soft">内容类型</dt>
                     <dd class="break-all text-right font-mono text-xs text-ink">
                       {{ selectedObject.content_type || 'application/octet-stream' }}
                     </dd>
                   </div>
-                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-3">
+                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-4 py-4">
                     <dt class="text-xs font-medium text-ink-soft">存储类型</dt>
                     <dd class="text-right text-sm font-semibold text-ink">
                       {{ storageClassLabel(selectedObject.storage_class) }}
                     </dd>
                   </div>
-                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-3">
+                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-4 py-4">
                     <dt class="text-xs font-medium text-ink-soft">最后修改</dt>
                     <dd class="text-right text-sm font-semibold text-ink">
                       {{ formatDateTime(selectedObject.last_modified) }}
                     </dd>
                   </div>
-                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-3">
+                  <div class="grid grid-cols-[96px_minmax(0,1fr)] gap-4 py-4">
                     <dt class="text-xs font-medium text-ink-soft">ETag</dt>
                     <dd class="break-all text-right font-mono text-xs text-ink">
                       {{ selectedObject.etag || '-' }}
@@ -1175,19 +1175,19 @@ onBeforeUnmount(() => {
                 </dl>
               </section>
 
-              <section class="mt-5">
+              <section class="mt-8">
                 <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-ink-soft">
                   所属仓库
                 </h3>
-                <div class="mt-2 rounded-xl border border-ink/8 bg-paper p-4">
+                <div class="mt-3 rounded-xl border border-ink/8 bg-paper p-5">
                   <template v-if="selectedObject.model_id">
                     <p class="break-all text-sm font-semibold text-ink">
                       {{ selectedObject.model_name }}
                     </p>
-                    <p class="mt-1 break-all font-mono text-xs text-ink-soft">
+                    <p class="mt-2 break-all font-mono text-xs text-ink-soft">
                       仓库内路径：{{ selectedObject.relative_path || selectedObject.name }}
                     </p>
-                    <p class="mt-1 font-mono text-xs text-ink-soft">
+                    <p class="mt-2 font-mono text-xs text-ink-soft">
                       Model ID：{{ selectedObject.model_id }}
                     </p>
                     <RouterLink
@@ -1195,7 +1195,7 @@ onBeforeUnmount(() => {
                         name: 'model-detail',
                         params: { modelId: selectedObject.model_id },
                       }"
-                      class="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-jade hover:underline"
+                      class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-jade hover:underline"
                       @click="closeObjectDetails"
                     >
                       打开模型详情
@@ -1206,10 +1206,10 @@ onBeforeUnmount(() => {
                     <p class="break-all text-sm font-semibold text-ink">
                       {{ selectedObject.database_name }}
                     </p>
-                    <p class="mt-1 break-all font-mono text-xs text-ink-soft">
+                    <p class="mt-2 break-all font-mono text-xs text-ink-soft">
                       仓库内路径：{{ selectedObject.relative_path || selectedObject.name }}
                     </p>
-                    <p class="mt-1 font-mono text-xs text-ink-soft">
+                    <p class="mt-2 font-mono text-xs text-ink-soft">
                       Database ID：{{ selectedObject.database_id }}
                     </p>
                     <RouterLink
@@ -1217,7 +1217,7 @@ onBeforeUnmount(() => {
                         name: 'database-detail',
                         params: { databaseId: selectedObject.database_id },
                       }"
-                      class="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-jade hover:underline"
+                      class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-jade hover:underline"
                       @click="closeObjectDetails"
                     >
                       打开数据库详情
@@ -1233,7 +1233,7 @@ onBeforeUnmount(() => {
                 </div>
               </section>
 
-              <section class="mt-5">
+              <section class="mt-8">
                 <div class="flex items-center justify-between gap-3">
                   <h3 class="text-xs font-bold uppercase tracking-[0.12em] text-ink-soft">
                     S3 地址
@@ -1251,26 +1251,26 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
                 <p
-                  class="mt-2 break-all rounded-lg border border-ink/8 bg-paper px-3.5 py-3 font-mono text-xs leading-5 text-ink-soft"
+                  class="mt-3 break-all rounded-lg border border-ink/8 bg-paper px-4 py-4 font-mono text-xs leading-5 text-ink-soft"
                 >
                   {{ selectedObjectS3Uri }}
                 </p>
               </section>
             </div>
 
-            <footer class="flex flex-wrap gap-2 border-t border-ink/10 px-5 py-4">
+            <footer class="flex flex-wrap gap-3 border-t border-ink/10 px-6 py-5">
               <a
                 v-if="selectedObjectDownloadUrl"
                 :href="selectedObjectDownloadUrl"
                 :download="selectedObject.name"
-                class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-elevated px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-jade-dark"
+                class="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-elevated px-5 py-3 text-sm font-semibold text-white transition hover:bg-jade-dark"
               >
                 <AppIcon name="download" class="h-4 w-4" />
                 下载文件
               </a>
               <button
                 type="button"
-                class="inline-flex items-center justify-center gap-2 rounded-lg border border-ink/10 bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-black/[0.03]"
+                class="inline-flex items-center justify-center gap-2 rounded-lg border border-ink/10 bg-surface px-5 py-3 text-sm font-semibold text-ink transition hover:bg-black/[0.03]"
                 @click="copySelectedObjectUri"
               >
                 <AppIcon

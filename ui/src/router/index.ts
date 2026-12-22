@@ -19,7 +19,7 @@ const router = createRouter({
           path: 'dashboard',
           name: 'dashboard',
           component: () => import('@/views/DashboardView.vue'),
-          meta: { title: '模型情况', section: '工作' },
+          meta: { title: '存储情况', section: '工作' },
         },
         {
           path: 'models',

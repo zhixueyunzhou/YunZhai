@@ -54,7 +54,7 @@ import SocialLinks from '@/components/SocialLinks.vue'
             :to="{ name: 'dashboard' }"
             class="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-white/85"
           >
-            查看模型情况
+            查看存储情况
             <AppIcon name="arrowRight" class="h-3.5 w-3.5" />
           </RouterLink>
           <RouterLink

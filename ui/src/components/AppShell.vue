@@ -25,7 +25,7 @@ const {
 const mobileMenuOpen = ref(false)
 
 const workspaceNav = computed<NavItem[]>(() => [
-  { label: '模型情况', icon: 'dashboard', routeName: 'dashboard' },
+  { label: '存储情况', icon: 'dashboard', routeName: 'dashboard' },
   { label: '模型仓库', icon: 'cube', routeName: 'models' },
   { label: '数据仓库', icon: 'database', routeName: 'databases' },
   { label: '上传模型', icon: 'upload', routeName: 'upload' },
@@ -42,8 +42,12 @@ const pageSection = computed(() => String(route.meta.section ?? 'YunZhai'))
 const isDashboard = computed(() => route.name === 'dashboard')
 const isHome = computed(() => route.name === 'home')
 const isStorage = computed(() => route.name === 'storage')
-const isModelArea = computed(
-  () => route.name === 'models' || route.name === 'model-detail',
+const isRepositoryArea = computed(
+  () =>
+    route.name === 'models' ||
+    route.name === 'model-detail' ||
+    route.name === 'databases' ||
+    route.name === 'database-detail',
 )
 
 function isActive(routeName: string): boolean {
@@ -210,7 +214,7 @@ onMounted(() => {
                 ? 'h-full min-h-0 max-w-none flex-1 overflow-hidden'
               : [
                   'flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8',
-                  isModelArea ? 'max-w-none' : 'max-w-[1540px]',
+                  isRepositoryArea ? 'max-w-none' : 'max-w-[1540px]',
                 ]
         "
       >

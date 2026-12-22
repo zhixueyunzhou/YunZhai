@@ -24,12 +24,41 @@ interface ChartPanel {
   option: EChartsOption
 }
 
-const {
-  models,
-  readyCount,
-  uploadingCount,
-  failedCount,
-} = useYunzhai()
+interface RepositoryEntry {
+  id: string
+  name: string
+  status: ModelStatus
+  file_count: number
+  size_bytes: number
+  created_at: string
+  updated_at: string
+  kind: 'model' | 'dataset'
+}
+
+const { models, databases } = useYunzhai()
+
+const repositoryEntries = computed<RepositoryEntry[]>(() => [
+  ...models.value.map((model) => ({
+    id: model.id,
+    name: model.name,
+    status: model.status,
+    file_count: model.file_count,
+    size_bytes: model.size_bytes,
+    created_at: model.created_at,
+    updated_at: model.updated_at,
+    kind: 'model' as const,
+  })),
+  ...databases.value.map((database) => ({
+    id: database.id,
+    name: database.name,
+    status: database.status,
+    file_count: database.file_count,
+    size_bytes: database.size_bytes,
+    created_at: database.created_at,
+    updated_at: database.updated_at,
+    kind: 'dataset' as const,
+  })),
+])
 
 const palette = [
   '#355f59',
@@ -420,13 +449,25 @@ function centerTextSeries(
 
 function donutOption(
   items: FacetDatum[],
-  options: { centerText?: string; centerLabel?: string; showBytes?: boolean } = {},
+  options: {
+    centerText?: string
+    centerLabel?: string
+    showBytes?: boolean
+    entityLabel?: string
+    colors?: string[]
+  } = {},
 ): EChartsOption {
   if (!items.length) return emptyChartOption('暂无数据')
 
-  const { centerText, centerLabel, showBytes = true } = options
+  const {
+    centerText,
+    centerLabel,
+    showBytes = true,
+    entityLabel = '模型',
+    colors = palette,
+  } = options
   return {
-    color: palette,
+    color: colors,
     tooltip: {
       ...tooltipBase(),
       trigger: 'item',
@@ -434,7 +475,9 @@ function donutOption(
         const parameter = params as { name?: string; value?: number }
         const item = items.find((entry) => entry.label === parameter.name)
         if (!item) return ''
-        const rows: Array<[string, string]> = [['模型数', `${item.count} 件`]]
+        const rows: Array<[string, string]> = [
+          [`${entityLabel}数`, `${item.count} 件`],
+        ]
         if (showBytes) rows.push(['占用空间', formatBytes(item.bytes)])
         return tooltipHtml(item.label, rows)
       },
@@ -480,8 +523,14 @@ function donutOption(
   }
 }
 
-function horizontalFacetOption(items: FacetDatum[], colorStart: string, colorEnd: string): EChartsOption {
-  if (!items.length) return emptyChartOption('暂无标签数据')
+function horizontalFacetOption(
+  items: FacetDatum[],
+  colorStart: string,
+  colorEnd: string,
+  options: { entityLabel?: string; emptyMessage?: string } = {},
+): EChartsOption {
+  const { entityLabel = '模型', emptyMessage = '暂无标签数据' } = options
+  if (!items.length) return emptyChartOption(emptyMessage)
 
   const ordered = [...items].reverse()
   return {
@@ -494,7 +543,7 @@ function horizontalFacetOption(items: FacetDatum[], colorStart: string, colorEnd
         const item = ordered[list[0]?.dataIndex ?? 0]
         if (!item) return ''
         return tooltipHtml(item.label, [
-          ['模型数', `${item.count} 件`],
+          [`${entityLabel}数`, `${item.count} 件`],
           ['占用空间', formatBytes(item.bytes)],
         ])
       },
@@ -621,9 +670,9 @@ const sizeBucketStats = computed<FacetDatum[]>(() => {
     ]),
   )
 
-  for (const model of models.value) {
-    if (model.size_bytes <= 0) continue
-    const sizeGB = model.size_bytes / 1024 ** 3
+  for (const repository of repositoryEntries.value) {
+    if (repository.size_bytes <= 0) continue
+    const sizeGB = repository.size_bytes / 1024 ** 3
     const definition =
       sizeBucketDefinitions.find((entry) => sizeGB < entry.max) ??
       sizeBucketDefinitions[sizeBucketDefinitions.length - 1]
@@ -631,7 +680,7 @@ const sizeBucketStats = computed<FacetDatum[]>(() => {
     const bucket = buckets.get(definition.key)
     if (!bucket) continue
     bucket.count += 1
-    bucket.bytes += model.size_bytes
+    bucket.bytes += repository.size_bytes
   }
 
   return [...buckets.values()].filter((bucket) => bucket.count > 0)
@@ -639,9 +688,12 @@ const sizeBucketStats = computed<FacetDatum[]>(() => {
 
 const statusStats = computed<FacetDatum[]>(() => {
   const counts: Record<ModelStatus, number> = {
-    ready: readyCount.value,
-    uploading: uploadingCount.value,
-    failed: failedCount.value,
+    ready: 0,
+    uploading: 0,
+    failed: 0,
+  }
+  for (const repository of repositoryEntries.value) {
+    counts[repository.status] += 1
   }
   return (Object.keys(statusStyles) as ModelStatus[])
     .map((status) => ({
@@ -649,6 +701,26 @@ const statusStats = computed<FacetDatum[]>(() => {
       label: statusStyles[status].label,
       count: counts[status],
       bytes: 0,
+    }))
+    .filter((item) => item.count > 0)
+})
+
+const datasetStatusStats = computed<FacetDatum[]>(() => {
+  const totals: Record<ModelStatus, { count: number; bytes: number }> = {
+    ready: { count: 0, bytes: 0 },
+    uploading: { count: 0, bytes: 0 },
+    failed: { count: 0, bytes: 0 },
+  }
+  for (const database of databases.value) {
+    totals[database.status].count += 1
+    totals[database.status].bytes += database.size_bytes
+  }
+  return (Object.keys(statusStyles) as ModelStatus[])
+    .map((status) => ({
+      key: status,
+      label: statusStyles[status].label,
+      count: totals[status].count,
+      bytes: totals[status].bytes,
     }))
     .filter((item) => item.count > 0)
 })
@@ -665,9 +737,6 @@ const formatStats = computed(() =>
 const libraryStats = computed(() =>
   aggregateFacet('libraries', { limit: 6, includeUnknown: true, groupOther: true }),
 )
-const licenseStats = computed(() =>
-  aggregateFacet('licenses', { limit: 6, includeUnknown: true, groupOther: true }),
-)
 const architectureStats = computed(() =>
   aggregateFacet('architectures', { limit: 8, includeUnknown: false }),
 )
@@ -675,17 +744,19 @@ const tagStats = computed(() =>
   aggregateFacet('tags', { limit: 10, includeUnknown: false }),
 )
 
-const topModels = computed(() =>
-  [...models.value].sort((left, right) => right.size_bytes - left.size_bytes).slice(0, 8),
+const topRepositories = computed(() =>
+  [...repositoryEntries.value]
+    .sort((left, right) => right.size_bytes - left.size_bytes)
+    .slice(0, 8),
 )
 
 const namespaceStats = computed<FacetDatum[]>(() => {
   const totals = new Map<string, { count: number; bytes: number }>()
-  for (const model of models.value) {
-    const namespace = repoNameParts(model.name).namespace || '本地模型'
+  for (const repository of repositoryEntries.value) {
+    const namespace = repoNameParts(repository.name).namespace || '本地仓库'
     const current = totals.get(namespace) ?? { count: 0, bytes: 0 }
     current.count += 1
-    current.bytes += model.size_bytes
+    current.bytes += repository.size_bytes
     totals.set(namespace, current)
   }
   return [...totals.entries()]
@@ -723,17 +794,24 @@ const trendStats = computed(() => {
       label: `${date.getMonth() + 1}/${date.getDate()}`,
       count: 0,
       bytes: 0,
+      modelCount: 0,
+      datasetCount: 0,
     }
   })
   const byKey = new Map(days.map((day) => [day.key, day]))
 
-  for (const model of models.value) {
-    const timestamp = new Date(model.created_at || model.updated_at)
+  for (const repository of repositoryEntries.value) {
+    const timestamp = new Date(repository.created_at || repository.updated_at)
     if (!Number.isFinite(timestamp.getTime())) continue
     const bucket = byKey.get(localDateKey(timestamp))
     if (!bucket) continue
     bucket.count += 1
-    bucket.bytes += model.size_bytes
+    bucket.bytes += repository.size_bytes
+    if (repository.kind === 'dataset') {
+      bucket.datasetCount += 1
+    } else {
+      bucket.modelCount += 1
+    }
   }
   return days
 })
@@ -882,10 +960,10 @@ const parameterBarOption = computed<EChartsOption>(() => {
 })
 
 const trendOption = computed<EChartsOption>(() => {
-  if (!trendTotalCount.value) return emptyChartOption('最近 14 天暂无新增模型')
+  if (!trendTotalCount.value) return emptyChartOption('最近 14 天暂无新增仓库')
 
   return {
-    color: ['#355f59', '#c5a66b'],
+    color: ['#355f59', '#c5a66b', '#4e5a57'],
     tooltip: {
       ...tooltipBase(),
       trigger: 'axis',
@@ -895,7 +973,8 @@ const trendOption = computed<EChartsOption>(() => {
         const day = trendStats.value[list[0]?.dataIndex ?? 0]
         if (!day) return ''
         return tooltipHtml(day.label, [
-          ['新增模型', `${day.count} 件`],
+          ['新增模型', `${day.modelCount} 件`],
+          ['新增数据集', `${day.datasetCount} 件`],
           ['新增占用', formatBytes(day.bytes)],
         ])
       },
@@ -907,7 +986,7 @@ const trendOption = computed<EChartsOption>(() => {
       itemHeight: 9,
       textStyle: { color: chartTextColor, fontSize: chartFontSize },
     },
-    grid: { left: 26, right: 30, top: 36, bottom: 26, containLabel: true },
+    grid: { left: 26, right: 30, top: 42, bottom: 26, containLabel: true },
     xAxis: {
       type: 'category',
       data: trendStats.value.map((day) => day.label),
@@ -945,10 +1024,11 @@ const trendOption = computed<EChartsOption>(() => {
       {
         name: '新增模型',
         type: 'bar',
-        barMaxWidth: 16,
-        data: trendStats.value.map((day) => day.count),
+        stack: 'count',
+        barMaxWidth: 14,
+        data: trendStats.value.map((day) => day.modelCount),
         itemStyle: {
-          borderRadius: [4, 4, 0, 0],
+          borderRadius: [0, 0, 4, 4],
           color: {
             type: 'linear',
             x: 0,
@@ -963,15 +1043,36 @@ const trendOption = computed<EChartsOption>(() => {
         },
       },
       {
+        name: '新增数据集',
+        type: 'bar',
+        stack: 'count',
+        barMaxWidth: 14,
+        data: trendStats.value.map((day) => day.datasetCount),
+        itemStyle: {
+          borderRadius: [4, 4, 0, 0],
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: '#d2bb84' },
+              { offset: 1, color: '#c5a66b' },
+            ],
+          },
+        },
+      },
+      {
         name: '新增占用',
         type: 'line',
         smooth: true,
         yAxisIndex: 1,
         symbol: 'circle',
         symbolSize: 6,
-        lineStyle: { width: 2, color: '#c5a66b' },
-        itemStyle: { color: '#c5a66b', borderColor: '#ffffff', borderWidth: 2 },
-        areaStyle: { color: 'rgba(197, 166, 107, 0.12)' },
+        lineStyle: { width: 2, color: '#4e5a57' },
+        itemStyle: { color: '#4e5a57', borderColor: '#ffffff', borderWidth: 2 },
+        areaStyle: { color: 'rgba(78, 90, 87, 0.1)' },
         data: trendStats.value.map((day) => Number((day.bytes / 1024 ** 3).toFixed(2))),
       },
     ],
@@ -979,7 +1080,7 @@ const trendOption = computed<EChartsOption>(() => {
 })
 
 const statusDonutOption = computed<EChartsOption>(() => {
-  if (!statusStats.value.length) return emptyChartOption('暂无模型状态数据')
+  if (!statusStats.value.length) return emptyChartOption('暂无仓库状态数据')
   const colors = statusStats.value.map(
     (item) => statusStyles[item.key as ModelStatus]?.color ?? '#355f59',
   )
@@ -991,7 +1092,7 @@ const statusDonutOption = computed<EChartsOption>(() => {
       formatter: (params: unknown) => {
         const parameter = params as { name?: string; value?: number; percent?: number }
         return tooltipHtml(parameter.name ?? '', [
-          ['模型数', `${parameter.value ?? 0} 件`],
+          ['仓库数', `${parameter.value ?? 0} 件`],
           ['占比', `${parameter.percent ?? 0}%`],
         ])
       },
@@ -1020,9 +1121,28 @@ const statusDonutOption = computed<EChartsOption>(() => {
         },
         data: statusStats.value.map((item) => ({ name: item.label, value: item.count })),
       },
-      centerTextSeries(String(models.value.length), '件模型', ['50%', '43%']),
+      centerTextSeries(
+        String(repositoryEntries.value.length),
+        '件仓库',
+        ['50%', '43%'],
+      ),
     ],
   }
+})
+
+const datasetStatusOption = computed<EChartsOption>(() => {
+  if (!datasetStatusStats.value.length) {
+    return emptyChartOption('暂无数据集状态数据')
+  }
+  const colors = datasetStatusStats.value.map(
+    (item) => statusStyles[item.key as ModelStatus]?.color ?? '#355f59',
+  )
+  return donutOption(datasetStatusStats.value, {
+    centerText: String(databases.value.length),
+    centerLabel: '个数据集',
+    entityLabel: '数据集',
+    colors,
+  })
 })
 
 const coverageRadarOption = computed<EChartsOption>(() => {
@@ -1168,9 +1288,9 @@ const scatterOption = computed<EChartsOption>(() => {
   }
 })
 
-const topModelsOption = computed<EChartsOption>(() => {
-  if (!topModels.value.length) return emptyChartOption('暂无模型存储数据')
-  const ordered = [...topModels.value].reverse()
+const topRepositoriesOption = computed<EChartsOption>(() => {
+  if (!topRepositories.value.length) return emptyChartOption('暂无仓库存储数据')
+  const ordered = [...topRepositories.value].reverse()
 
   return {
     tooltip: {
@@ -1179,12 +1299,13 @@ const topModelsOption = computed<EChartsOption>(() => {
       axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,0,0,0.035)' } },
       formatter: (params: unknown) => {
         const list = params as Array<{ dataIndex?: number }>
-        const model = ordered[list[0]?.dataIndex ?? 0]
-        if (!model) return ''
-        return tooltipHtml(model.name, [
-          ['占用空间', formatBytes(model.size_bytes)],
-          ['文件数量', `${model.file_count} 个`],
-          ['状态', statusStyles[model.status]?.label ?? model.status],
+        const repository = ordered[list[0]?.dataIndex ?? 0]
+        if (!repository) return ''
+        return tooltipHtml(repository.name, [
+          ['类型', repository.kind === 'dataset' ? '数据集' : '模型'],
+          ['占用空间', formatBytes(repository.size_bytes)],
+          ['文件数量', `${repository.file_count} 个`],
+          ['状态', statusStyles[repository.status]?.label ?? repository.status],
         ])
       },
     },
@@ -1202,7 +1323,7 @@ const topModelsOption = computed<EChartsOption>(() => {
     },
     yAxis: {
       type: 'category',
-      data: ordered.map((model) => model.name),
+      data: ordered.map((repository) => repository.name),
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
@@ -1215,7 +1336,7 @@ const topModelsOption = computed<EChartsOption>(() => {
     series: [
       {
         type: 'bar',
-        data: ordered.map((model) => model.size_bytes),
+        data: ordered.map((repository) => repository.size_bytes),
         barMaxWidth: 15,
         itemStyle: {
           borderRadius: [0, 6, 6, 0],
@@ -1240,13 +1361,19 @@ const architectureOption = computed<EChartsOption>(() =>
   horizontalFacetOption(architectureStats.value, '#6f918b', '#355f59'),
 )
 const sizeBucketOption = computed<EChartsOption>(() =>
-  horizontalFacetOption(sizeBucketStats.value, '#c5a66b', '#8f6c54'),
+  horizontalFacetOption(sizeBucketStats.value, '#c5a66b', '#8f6c54', {
+    entityLabel: '仓库',
+    emptyMessage: '暂无仓库体积数据',
+  }),
 )
 const tagOption = computed<EChartsOption>(() =>
   horizontalFacetOption(tagStats.value, '#7e8b87', '#4e5a57'),
 )
 const namespaceOption = computed<EChartsOption>(() =>
-  horizontalFacetOption(namespaceStats.value, '#5d7a69', '#91a7a3'),
+  horizontalFacetOption(namespaceStats.value, '#5d7a69', '#91a7a3', {
+    entityLabel: '仓库',
+    emptyMessage: '暂无仓库命名空间数据',
+  }),
 )
 
 const quantizationOption = computed<EChartsOption>(() =>
@@ -1258,14 +1385,11 @@ const formatOption = computed<EChartsOption>(() =>
 const libraryOption = computed<EChartsOption>(() =>
   horizontalFacetOption(libraryStats.value, '#7e8b87', '#4e5a57'),
 )
-const licenseOption = computed<EChartsOption>(() =>
-  horizontalFacetOption(licenseStats.value, '#5d7a69', '#355f59'),
-)
 
 const chartPanels = computed<ChartPanel[]>(() => [
   {
     id: 'parameters',
-    title: '参数规模与存储',
+    title: '模型参数规模与存储',
     span: 6,
     option: parameterBarOption.value,
   },
@@ -1295,15 +1419,15 @@ const chartPanels = computed<ChartPanel[]>(() => [
   },
   {
     id: 'status',
-    title: '模型状态',
+    title: '仓库状态',
     span: 3,
     option: statusDonutOption.value,
   },
   {
-    id: 'top-models',
+    id: 'top-repositories',
     title: '存储占用 Top 8',
     span: 4,
-    option: topModelsOption.value,
+    option: topRepositoriesOption.value,
   },
   {
     id: 'architectures',
@@ -1331,15 +1455,15 @@ const chartPanels = computed<ChartPanel[]>(() => [
   },
   {
     id: 'model-size',
-    title: '模型体积分布',
+    title: '仓库体积分布',
     span: 2,
     option: sizeBucketOption.value,
   },
   {
-    id: 'licenses',
-    title: '许可证分布',
+    id: 'datasets',
+    title: '数据集状态',
     span: 2,
-    option: licenseOption.value,
+    option: datasetStatusOption.value,
   },
   {
     id: 'tags',
@@ -1349,7 +1473,7 @@ const chartPanels = computed<ChartPanel[]>(() => [
   },
   {
     id: 'namespaces',
-    title: '发布方分布',
+    title: '仓库命名空间分布',
     span: 3,
     option: namespaceOption.value,
   },
@@ -1362,7 +1486,7 @@ const chartPanels = computed<ChartPanel[]>(() => [
   >
     <section
       class="dashboard-chart-grid grid min-h-0 flex-1 gap-2.5"
-      aria-label="模型数据图表"
+      aria-label="仓库存储数据图表"
     >
       <article
         v-for="panel in chartPanels"

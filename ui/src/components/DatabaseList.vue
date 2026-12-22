@@ -5,6 +5,7 @@ import type { DatabaseRecord } from '@/types/yunzhai'
 import {
   formatBytes,
   formatTime,
+  monogram,
   repoNameParts,
   statusClass,
   statusDotClass,
@@ -24,7 +25,7 @@ defineProps<{
     <div
       v-for="index in 6"
       :key="index"
-      class="min-h-[174px] animate-pulse rounded-2xl border border-ink/8 bg-surface p-4"
+      class="min-h-[172px] animate-pulse rounded-2xl border border-ink/8 bg-surface p-4"
     >
       <div class="flex items-start gap-3">
         <span class="h-10 w-10 shrink-0 rounded-xl bg-ink/5" />
@@ -43,14 +44,14 @@ defineProps<{
       v-for="database in items"
       :key="database.id"
       :to="{ name: 'database-detail', params: { databaseId: database.id } }"
-      class="group flex h-full min-h-[174px] min-w-0 flex-col rounded-2xl border border-ink/10 bg-surface p-4 transition duration-200 hover:border-jade/35 hover:shadow-[0_18px_38px_-32px_rgba(0,0,0,0.55)]"
+      class="group flex h-full min-h-[172px] min-w-0 flex-col rounded-2xl border border-ink/10 bg-surface p-4 transition duration-200 hover:border-jade/35 hover:shadow-[0_18px_38px_-32px_rgba(0,0,0,0.55)]"
       :aria-label="`打开数据库 ${database.name}`"
     >
       <div class="flex min-w-0 items-start gap-3.5">
         <span
-          class="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-ink/10 bg-paper text-jade transition group-hover:scale-105"
+          class="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-jade/20 bg-jade-light font-display text-base font-bold text-jade transition group-hover:scale-105"
         >
-          <AppIcon name="database" class="h-5 w-5" />
+          {{ monogram(database.name) }}
         </span>
 
         <div class="min-w-0 flex-1">
@@ -92,7 +93,7 @@ defineProps<{
 
       <div class="mt-4 flex flex-wrap items-center gap-1.5">
         <span
-          class="inline-flex items-center gap-1.5 rounded-md border border-ink/8 bg-black/[0.04] px-2 py-1 text-xs font-semibold text-ink-soft"
+          class="inline-flex items-center gap-1.5 rounded-md border border-ink/8 bg-black/[0.04] px-2 py-1 text-xs font-medium text-ink-soft"
         >
           <AppIcon name="database" class="h-3 w-3" />
           数据仓库
