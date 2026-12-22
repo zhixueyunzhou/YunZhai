@@ -28,6 +28,12 @@ const router = createRouter({
           meta: { title: '模型详情', section: '工作区' },
         },
         {
+          path: 'upload',
+          name: 'upload',
+          component: () => import('@/views/UploadView.vue'),
+          meta: { title: '上传模型', section: '工作区' },
+        },
+        {
           path: 'storage',
           name: 'storage',
           component: () => import('@/views/StorageView.vue'),

@@ -5,6 +5,7 @@ export const iconPaths: Record<string, string> = {
     'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3Zm0 0v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
   download: 'M12 4v12m0 0 5-5m-5 5-5-5M5 20h14',
   upload: 'M12 16V4m0 0L7 9m5-5 5 5M5 20h14',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   refresh: 'M20 7v5h-5M4 17v-5h5M6.1 8a7 7 0 0 1 11.4-1L20 12M4 12l2.5 5a7 7 0 0 0 11.4-1',
   key: 'M15 7a4 4 0 1 1-3.8 5.2L4 19.4V21h3v-2h2v-2h2l1.2-1.2A4 4 0 0 1 15 7Zm0 1.5h.01',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M8 5v4M16 15v4',

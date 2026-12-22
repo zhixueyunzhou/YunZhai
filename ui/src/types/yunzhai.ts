@@ -1,5 +1,16 @@
 export type ModelStatus = 'uploading' | 'ready' | 'failed'
-export type ModelFilter = '全部' | '已存储' | '上传中' | '失败'
+
+export interface ModelFacets {
+  tasks: string[]
+  architectures: string[]
+  parameter_sizes: string[]
+  quantizations: string[]
+  formats: string[]
+  libraries: string[]
+  languages: string[]
+  licenses: string[]
+  tags: string[]
+}
 
 export interface ModelRecord {
   id: string
@@ -11,6 +22,9 @@ export interface ModelRecord {
   file_count: number
   size_bytes: number
   error: string | null
+  tags?: string[]
+  facets?: ModelFacets
+  parameter_count?: number | null
   created_at: string
   updated_at: string
 }

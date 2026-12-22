@@ -7,6 +7,7 @@ import {
   deleteModel,
   fetchModelDetails,
   fetchModelFileText,
+  modelFileUrl,
   updateModelName,
 } from '@/api/models'
 import AppIcon from '@/components/AppIcon.vue'
@@ -20,6 +21,7 @@ import {
   formatBytes,
   formatDateTime,
   formatTime,
+  monogram,
   repoNameParts,
   statusClass,
   statusDotClass,
@@ -35,7 +37,56 @@ import {
 
 const MAX_README_BYTES = 2 * 1024 * 1024
 const MAX_CONFIG_BYTES = 512 * 1024
+const MAX_FILE_PREVIEW_BYTES = 2 * 1024 * 1024
 const DELETE_WAIT_SECONDS = 5
+
+type FilePreviewKind = 'markdown' | 'json' | 'text' | 'image' | 'pdf' | 'binary'
+
+const IMAGE_EXTENSIONS = new Set([
+  'avif',
+  'bmp',
+  'gif',
+  'jpeg',
+  'jpg',
+  'png',
+  'svg',
+  'webp',
+])
+
+const TEXT_EXTENSIONS = new Set([
+  'bat',
+  'cfg',
+  'conf',
+  'css',
+  'csv',
+  'gitattributes',
+  'gitignore',
+  'htm',
+  'html',
+  'ini',
+  'js',
+  'jsonl',
+  'log',
+  'ps1',
+  'py',
+  'sh',
+  'sql',
+  'toml',
+  'ts',
+  'tsv',
+  'txt',
+  'xml',
+  'yaml',
+  'yml',
+])
+
+const TEXT_MIME_TYPES = new Set([
+  'application/javascript',
+  'application/toml',
+  'application/x-yaml',
+  'application/xml',
+  'application/yaml',
+])
 
 const route = useRoute()
 const router = useRouter()
@@ -46,6 +97,7 @@ const { publicEndpoint, refreshAll } = useYunzhai()
 const details = ref<ModelDetails | null>(null)
 const loading = ref(true)
 const loadError = ref('')
+const activeTab = ref<'model-card' | 'files'>('model-card')
 
 const readmeDocument = ref<ReadmeDocument>({ body: '', metadata: {} })
 const readmeFileName = ref('README.md')
@@ -62,12 +114,35 @@ const deleteCountdown = ref(DELETE_WAIT_SECONDS)
 const deleteConfirmInput = ref('')
 const deleting = ref(false)
 const deleteError = ref('')
+const previewFile = ref<ModelFile | null>(null)
+const previewLoading = ref(false)
+const previewError = ref('')
+const previewText = ref('')
 let contentController: AbortController | null = null
+let previewController: AbortController | null = null
 let deleteTimer: ReturnType<typeof setInterval> | null = null
 let requestVersion = 0
 
 const repoParts = computed(() => repoNameParts(details.value?.name ?? ''))
 const repoId = computed(() => repoParts.value.full)
+const parameterSizeLabel = computed(() => {
+  const value = details.value?.facets?.parameter_sizes?.[0]
+  if (!value) return ''
+  return value
+    .replace(/^(\d+)x/i, '$1x')
+    .replace(/(\d+(?:\.\d+)?)([bmt])$/i, (_, number: string, unit: string) => {
+      return `${number}${unit.toUpperCase()}`
+    })
+})
+const detailTags = computed(() => {
+  const model = details.value
+  if (!model) return []
+  const parameterSizes = new Set(model.facets?.parameter_sizes ?? [])
+  return (model.tags ?? []).filter((tag) => !parameterSizes.has(tag))
+})
+const previewKind = computed<FilePreviewKind | null>(() =>
+  previewFile.value ? filePreviewKind(previewFile.value) : null,
+)
 const downloadCommandReady = computed(() =>
   Boolean(details.value && publicEndpoint.value),
 )
@@ -121,6 +196,102 @@ function findRootFile(files: ModelFile[], names: string[]): ModelFile | undefine
   return files.find((file) =>
     expected.has(file.relative_path.replaceAll('\\', '/').toLowerCase()),
   )
+}
+
+function fileExtension(path: string): string {
+  const filename = path.replaceAll('\\', '/').split('/').pop() ?? ''
+  const dotIndex = filename.lastIndexOf('.')
+  return dotIndex >= 0 ? filename.slice(dotIndex + 1).toLowerCase() : ''
+}
+
+function fileBasename(path: string): string {
+  return (path.replaceAll('\\', '/').split('/').pop() ?? '').toLowerCase()
+}
+
+function filePreviewKind(file: ModelFile): FilePreviewKind {
+  const extension = fileExtension(file.relative_path)
+  const contentType = (file.content_type ?? '').toLowerCase()
+  const basename = fileBasename(file.relative_path)
+
+  if (extension === 'pdf' || contentType === 'application/pdf') return 'pdf'
+  if (extension === 'svg' || contentType === 'image/svg+xml') return 'image'
+  if (IMAGE_EXTENSIONS.has(extension) || contentType.startsWith('image/')) return 'image'
+  if (extension === 'md' || extension === 'markdown' || contentType === 'text/markdown') {
+    return 'markdown'
+  }
+  if (
+    extension === 'json' ||
+    contentType === 'application/json' ||
+    contentType.endsWith('+json')
+  ) {
+    return 'json'
+  }
+  if (
+    TEXT_EXTENSIONS.has(extension) ||
+    TEXT_MIME_TYPES.has(contentType) ||
+    contentType.startsWith('text/') ||
+    ['license', 'makefile', 'readme'].includes(basename)
+  ) {
+    return 'text'
+  }
+  return 'binary'
+}
+
+function formatJsonPreview(source: string): string {
+  try {
+    return JSON.stringify(JSON.parse(source), null, 2)
+  } catch {
+    return source
+  }
+}
+
+function closeFilePreview() {
+  previewController?.abort()
+  previewController = null
+  previewFile.value = null
+  previewLoading.value = false
+  previewError.value = ''
+  previewText.value = ''
+}
+
+function openFilePreview(file: ModelFile) {
+  closeFilePreview()
+  previewFile.value = file
+  const kind = filePreviewKind(file)
+
+  if (kind !== 'markdown' && kind !== 'json' && kind !== 'text') return
+  if (file.size_bytes > MAX_FILE_PREVIEW_BYTES) {
+    previewError.value = `文件超过 ${formatBytes(MAX_FILE_PREVIEW_BYTES)}，已跳过浏览器阅读。`
+    return
+  }
+
+  const modelId = details.value?.id || modelIdFromRoute()
+  if (!modelId) {
+    previewError.value = '模型 ID 不能为空'
+    return
+  }
+
+  const controller = new AbortController()
+  previewController = controller
+  previewLoading.value = true
+  fetchModelFileText(modelId, file.relative_path, controller.signal)
+    .then((source) => {
+      if (controller.signal.aborted) return
+      previewText.value = kind === 'json' ? formatJsonPreview(source) : source
+    })
+    .catch((error) => {
+      if (controller.signal.aborted) return
+      previewError.value = errorMessage(error, '读取文件失败')
+    })
+    .finally(() => {
+      if (previewController === controller) previewLoading.value = false
+    })
+}
+
+function handlePreviewKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && previewFile.value) {
+    closeFilePreview()
+  }
 }
 
 function resetContent() {
@@ -190,6 +361,7 @@ async function loadModelContent(model: ModelDetails, version: number) {
 
 async function loadModel() {
   const version = ++requestVersion
+  closeFilePreview()
   editingRepoId.value = false
   renameError.value = ''
   closeDeleteDialog()
@@ -323,109 +495,187 @@ function copyDownloadCommand() {
 watch(
   () => route.params.modelId,
   () => {
+    activeTab.value = 'model-card'
     void loadModel()
   },
 )
 
 onMounted(() => {
   void loadModel()
+  window.addEventListener('keydown', handlePreviewKeydown)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handlePreviewKeydown)
   requestVersion += 1
   contentController?.abort()
+  previewController?.abort()
   clearDeleteTimer()
 })
 </script>
 
 <template>
   <div class="space-y-5">
-    <section class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-      <div class="min-w-0">
-        <RouterLink
-          :to="{ name: 'models' }"
-          class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-jade transition hover:text-jade-dark"
-        >
-          <AppIcon name="arrowRight" class="h-3.5 w-3.5 rotate-180" />
-          返回模型仓库
-        </RouterLink>
-
-        <div v-if="details" class="mt-3 flex flex-wrap items-center gap-2">
-          <span class="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-ink-soft">
-            仓库 ID
-          </span>
-          <span
-            class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold"
-            :class="statusClass(details.status)"
+    <section
+      class="overflow-hidden rounded-[22px] border border-ink/10 bg-white shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)]"
+    >
+      <div class="flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-start lg:justify-between">
+        <div class="min-w-0">
+          <RouterLink
+            :to="{ name: 'models' }"
+            class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-jade transition hover:text-jade-dark"
           >
-            <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(details.status)" />
-            {{ statusLabel(details.status) }}
-          </span>
-          <span class="text-[10px] text-ink-soft">
-            {{ details.file_count }} 个文件 · {{ formatBytes(details.size_bytes) }}
-          </span>
+            <AppIcon name="arrowRight" class="h-3.5 w-3.5 rotate-180" />
+            返回模型列表
+          </RouterLink>
+
+          <div v-if="details" class="mt-3 flex min-w-0 items-start gap-3">
+            <span
+              class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-[#d7e4db] bg-[#e8f0eb] font-display text-lg font-bold text-jade"
+            >
+              {{ monogram(details.name) }}
+            </span>
+            <div class="min-w-0">
+              <h1
+                class="break-all text-xl font-bold tracking-[-0.02em] text-ink sm:text-2xl"
+              >
+                <span v-if="repoParts.namespace" class="text-ink-soft/70">
+                  {{ repoParts.namespace }}/
+                </span>
+                <span>{{ repoParts.repository }}</span>
+              </h1>
+              <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                <span
+                  class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold"
+                  :class="statusClass(details.status)"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(details.status)" />
+                  {{ statusLabel(details.status) }}
+                </span>
+                <span
+                  v-if="parameterSizeLabel"
+                  class="rounded-full bg-ink px-2.5 py-1 font-mono text-[10px] font-bold text-white"
+                >
+                  {{ parameterSizeLabel }}
+                </span>
+                <span
+                  class="rounded-full border border-ink/8 bg-[#fafaf7] px-2.5 py-1 text-[10px] font-medium text-ink-soft"
+                >
+                  {{ details.file_count }} 个文件
+                </span>
+                <span
+                  class="rounded-full border border-ink/8 bg-[#fafaf7] px-2.5 py-1 text-[10px] font-medium text-ink-soft"
+                >
+                  {{ formatBytes(details.size_bytes) }}
+                </span>
+                <span
+                  class="rounded-full border border-ink/8 bg-[#fafaf7] px-2.5 py-1 text-[10px] font-medium text-ink-soft"
+                >
+                  更新于 {{ formatTime(details.updated_at) }}
+                </span>
+              </div>
+              <div
+                v-if="detailTags.length"
+                class="mt-2 flex flex-wrap items-center gap-1.5"
+              >
+                <span
+                  v-for="tag in detailTags"
+                  :key="tag"
+                  class="max-w-full truncate rounded-md border border-ink/8 bg-[#f6f7f3] px-2 py-1 text-[10px] font-medium text-ink-soft"
+                  :title="tag"
+                >
+                  {{ tag }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <h1 v-else class="mt-3 text-xl font-bold tracking-[-0.02em] text-ink sm:text-2xl">
+            模型详情
+          </h1>
         </div>
 
-        <h1
-          class="mt-3 break-all font-display text-3xl font-bold tracking-[-0.03em] text-ink sm:text-[34px]"
-        >
-          <template v-if="details">
-            <span
-              v-if="repoParts.namespace"
-              class="font-mono text-2xl font-semibold tracking-[-0.04em] text-ink-soft/55 sm:text-[28px]"
-            >
-              {{ repoParts.namespace }}/
-            </span>
-            {{ repoParts.repository }}
-          </template>
-          <template v-else>模型详情</template>
-        </h1>
-        <p class="mt-2 text-sm text-ink-soft">
-          README 展示、仓库元信息与 CLI 下载命令集中在这一页。
-        </p>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            class="inline-flex items-center gap-2 rounded-xl bg-ink px-3 py-2 text-[11px] font-semibold text-white shadow-soft transition hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="!details"
+            @click="copyRepoId"
+          >
+            <AppIcon
+              :name="copiedTarget === 'repo-id' ? 'check' : 'copy'"
+              class="h-3.5 w-3.5"
+            />
+            {{ copiedTarget === 'repo-id' ? '已复制' : '复制仓库 ID' }}
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-3 py-2 text-[11px] font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:opacity-50"
+            :disabled="!details"
+            @click="startRename"
+          >
+            <AppIcon name="settings" class="h-3.5 w-3.5 text-ink-soft" />
+            修改仓库 ID
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-3 py-2 text-[11px] font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:opacity-50"
+            :disabled="loading"
+            @click="loadModel"
+          >
+            <AppIcon name="refresh" class="h-3.5 w-3.5 text-ink-soft" />
+            刷新
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-2 rounded-xl border border-[#d9aaa0] bg-[#fff8f6] px-3 py-2 text-[11px] font-semibold text-[#a84e3a] transition hover:border-[#c98578] hover:bg-[#fff1ed] disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="!details"
+            @click="openDeleteDialog"
+          >
+            <AppIcon name="alert" class="h-3.5 w-3.5" />
+            删除模型
+          </button>
+        </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2.5">
+      <nav
+        v-if="details"
+        class="flex gap-6 border-t border-ink/8 px-5 sm:px-6"
+        aria-label="模型详情导航"
+      >
         <button
           type="button"
-          class="inline-flex items-center gap-2 rounded-xl border border-[#d9aaa0] bg-[#fff8f6] px-4 py-2.5 text-xs font-semibold text-[#a84e3a] transition hover:border-[#c98578] hover:bg-[#fff1ed] disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="!details"
-          @click="openDeleteDialog"
+          class="relative border-b-2 px-0 py-3.5 text-xs font-semibold transition"
+          :class="
+            activeTab === 'model-card'
+              ? 'border-jade text-jade'
+              : 'border-transparent text-ink-soft hover:text-ink'
+          "
+          :aria-current="activeTab === 'model-card' ? 'page' : undefined"
+          @click="activeTab = 'model-card'"
         >
-          <AppIcon name="alert" class="h-4 w-4" />
-          删除模型
+          模型卡
         </button>
         <button
           type="button"
-          class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-4 py-2.5 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:opacity-50"
-          :disabled="!details"
-          @click="startRename"
+          class="relative inline-flex items-center gap-1.5 border-b-2 px-0 py-3.5 text-xs font-semibold transition"
+          :class="
+            activeTab === 'files'
+              ? 'border-jade text-jade'
+              : 'border-transparent text-ink-soft hover:text-ink'
+          "
+          :aria-current="activeTab === 'files' ? 'page' : undefined"
+          @click="activeTab = 'files'"
         >
-          <AppIcon name="settings" class="h-4 w-4 text-ink-soft" />
-          修改仓库 ID
+          文件和版本
+          <span
+            class="rounded-full px-1.5 py-0.5 text-[9px] font-bold"
+            :class="activeTab === 'files' ? 'bg-jade-light text-jade' : 'bg-ink/5 text-ink-soft'"
+          >
+            {{ details.file_count }}
+          </span>
         </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-4 py-2.5 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:opacity-50"
-          :disabled="loading"
-          @click="loadModel"
-        >
-          <AppIcon name="refresh" class="h-4 w-4 text-ink-soft" />
-          刷新信息
-        </button>
-        <button
-          type="button"
-          class="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
-          :disabled="!details"
-          @click="copyRepoId"
-        >
-          <AppIcon
-            :name="copiedTarget === 'repo-id' ? 'check' : 'copy'"
-            class="h-4 w-4"
-          />
-          {{ copiedTarget === 'repo-id' ? '已复制' : '复制仓库 ID' }}
-        </button>
-      </div>
+      </nav>
     </section>
 
     <section
@@ -438,7 +688,7 @@ onBeforeUnmount(() => {
             新的仓库 ID
           </label>
           <p class="mt-1 text-[10px] leading-5 text-ink-soft">
-            使用“命名空间/仓库名”格式，例如 Qwen/Qwen3.5-0.8B。保存后右侧下载命令会立即更新。
+            使用“命名空间/仓库名”格式，例如 Qwen/Qwen3.5-0.8B。
           </p>
         </div>
 
@@ -465,7 +715,7 @@ onBeforeUnmount(() => {
               class="h-11 rounded-xl bg-ink px-4 text-xs font-semibold text-white transition hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-50"
               :disabled="renameLoading || !repoIdDraft.trim()"
             >
-              {{ renameLoading ? '保存中...' : '保存并更新命令' }}
+              {{ renameLoading ? '保存中...' : '保存修改' }}
             </button>
           </div>
         </div>
@@ -491,7 +741,7 @@ onBeforeUnmount(() => {
         :to="{ name: 'models' }"
         class="self-start rounded-lg border border-[#d9aaa0] bg-white px-3 py-1.5 font-semibold sm:self-auto"
       >
-        返回模型仓库
+        返回模型列表
       </RouterLink>
     </div>
 
@@ -505,10 +755,11 @@ onBeforeUnmount(() => {
 
     <div
       v-else-if="details"
-      class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]"
+      class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]"
     >
       <main class="min-w-0 space-y-5">
         <section
+          v-if="activeTab === 'model-card'"
           class="overflow-hidden rounded-[22px] border border-ink/10 bg-white shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)]"
         >
           <header class="flex items-center justify-between gap-4 border-b border-ink/10 px-5 py-4 sm:px-6">
@@ -518,9 +769,9 @@ onBeforeUnmount(() => {
               </span>
               <div class="min-w-0">
                 <h2 class="truncate font-display text-lg font-bold tracking-[-0.02em]">
-                  {{ readmeFileName }}
+                  模型卡片
                 </h2>
-                <p class="mt-0.5 text-[10px] text-ink-soft">仓库说明文档</p>
+                <p class="mt-0.5 truncate text-[10px] text-ink-soft">{{ readmeFileName }}</p>
               </div>
             </div>
             <span class="rounded-full bg-paper px-2.5 py-1 font-mono text-[9px] text-ink-soft">
@@ -561,18 +812,18 @@ onBeforeUnmount(() => {
             <span class="grid h-12 w-12 place-items-center rounded-2xl bg-paper text-ink-soft">
               <AppIcon name="folder" class="h-5 w-5" />
             </span>
-            <h3 class="mt-4 font-display text-lg font-bold">这个仓库暂时没有 README</h3>
+            <h3 class="mt-4 font-display text-lg font-bold">暂无模型卡</h3>
             <p class="mt-1.5 max-w-md text-xs leading-5 text-ink-soft">
-              在模型目录根路径放入 README.md 后重新上传，即可在这里直接预览 Markdown 内容。
+              在模型目录根路径放入 README.md 后重新上传，即可在这里展示模型说明。
             </p>
           </div>
         </section>
 
-        <section class="overflow-hidden rounded-[22px] border border-ink/10 bg-white">
+        <section v-else class="overflow-hidden rounded-[22px] border border-ink/10 bg-white">
           <div class="flex flex-col gap-3 border-b border-ink/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div>
-              <h2 class="font-display text-xl font-bold tracking-[-0.02em]">模型文件</h2>
-              <p class="mt-1 text-xs text-ink-soft">CLI 会按以下相对路径写入下载目录</p>
+              <h2 class="font-display text-xl font-bold tracking-[-0.02em]">文件和版本</h2>
+              <p class="mt-1 text-xs text-ink-soft">仓库内文件与相对路径</p>
             </div>
             <button
               type="button"
@@ -590,26 +841,29 @@ onBeforeUnmount(() => {
 
           <div class="overflow-hidden">
             <div
-              class="hidden grid-cols-[minmax(0,1fr)_110px_170px] gap-3 border-b border-ink/8 bg-[#fbfbf8] px-5 py-2.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-soft/70 sm:grid sm:px-6"
+              class="hidden grid-cols-[minmax(0,1fr)_110px_170px_24px] gap-3 border-b border-ink/8 bg-[#fbfbf8] px-5 py-2.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-soft/70 sm:grid sm:px-6"
             >
               <span>文件相对路径</span>
               <span>大小</span>
               <span>类型</span>
+              <span />
             </div>
 
             <div class="max-h-[520px] divide-y divide-ink/8 overflow-y-auto">
-              <article
+              <button
                 v-for="file in details.files"
                 :key="file.relative_path"
-                class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 py-3.5 sm:grid-cols-[minmax(0,1fr)_110px_170px] sm:px-6"
+                type="button"
+                class="group grid w-full grid-cols-[minmax(0,1fr)_auto_24px] items-center gap-3 px-5 py-3.5 text-left transition hover:bg-[#fbfbf8] sm:grid-cols-[minmax(0,1fr)_110px_170px_24px] sm:px-6"
+                :title="`以只读方式打开 ${file.relative_path}`"
+                @click="openFilePreview(file)"
               >
                 <div class="flex min-w-0 items-center gap-3">
                   <span class="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-paper text-ink-soft">
                     <AppIcon name="folder" class="h-3.5 w-3.5" />
                   </span>
                   <p
-                    class="truncate font-mono text-[11px] font-semibold text-ink"
-                    :title="file.relative_path"
+                    class="truncate font-mono text-[11px] font-semibold text-ink transition group-hover:text-jade"
                   >
                     {{ file.relative_path }}
                   </p>
@@ -622,66 +876,61 @@ onBeforeUnmount(() => {
                 <span class="hidden truncate font-mono text-[10px] text-ink-soft sm:block">
                   {{ file.content_type || 'application/octet-stream' }}
                 </span>
-              </article>
+
+                <AppIcon
+                  name="arrowRight"
+                  class="h-3.5 w-3.5 text-ink-soft/45 transition group-hover:text-jade"
+                />
+              </button>
             </div>
 
             <div
               v-if="!details.files.length"
               class="px-5 py-12 text-center text-xs text-ink-soft"
             >
-              该模型没有登记可下载的文件。
+              该模型没有登记文件。
             </div>
           </div>
         </section>
       </main>
 
       <aside class="space-y-5 xl:sticky xl:top-[92px]">
-        <section class="overflow-hidden rounded-[22px] bg-[#15251f] p-5 text-white shadow-card">
-          <div class="flex items-start justify-between gap-4">
+        <section
+          class="overflow-hidden rounded-[22px] border border-ink/10 bg-white p-5 shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)]"
+        >
+          <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
               <div
-                class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#90c7b3]"
+                class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-jade"
               >
                 <AppIcon name="terminal" class="h-3.5 w-3.5" />
-                CLI Download
+                使用模型
               </div>
-              <h2 class="mt-2 font-display text-lg font-bold">下载模型</h2>
+              <h2 class="mt-1.5 break-all font-mono text-sm font-bold text-ink">
+                {{ repoId }}
+              </h2>
             </div>
             <button
               type="button"
-              class="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-[10px] font-semibold text-white/70 transition hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-[#fbfbf8] px-2.5 py-1.5 text-[10px] font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
               :disabled="!downloadCommandReady"
               @click="copyDownloadCommand"
             >
-              {{ copiedTarget === 'download-command' ? '已复制' : '复制命令' }}
+              <AppIcon
+                :name="copiedTarget === 'download-command' ? 'check' : 'copy'"
+                class="h-3.5 w-3.5"
+              />
+              {{ copiedTarget === 'download-command' ? '已复制' : '复制' }}
             </button>
           </div>
 
-          <div class="mt-4 rounded-xl border border-white/10 bg-white/5 px-3.5 py-3">
-            <p class="text-[9px] font-bold uppercase tracking-[0.14em] text-white/40">
-              仓库 ID
-            </p>
-            <p class="mt-1 break-all font-mono text-[11px] font-semibold text-white/90">
-              {{ repoId }}
-            </p>
-          </div>
-
-          <div
-            class="mt-3 overflow-x-auto rounded-xl border border-white/10 bg-[#0c1813] p-3.5 font-mono text-[11px] leading-6 text-white/85"
-          >
-            <code class="whitespace-pre-wrap break-all">{{ downloadCommand }}</code>
-          </div>
-          <p class="mt-3 text-[10px] leading-5 text-white/45">
-            命令直接使用唯一的仓库 ID，不再传内部随机 ID。下载中断后再次执行同一命令会从
-            .part 文件继续传输。
-          </p>
+          <pre class="mt-4 overflow-x-auto rounded-xl border border-ink/8 bg-[#f6f6f1] p-3.5 text-left font-mono text-[10px] leading-5 text-ink-soft"><code class="block whitespace-pre-wrap break-all text-left">{{ downloadCommand }}</code></pre>
         </section>
 
         <section class="rounded-[22px] border border-ink/10 bg-white p-5">
           <div class="flex items-center justify-between gap-3">
             <div>
-              <h2 class="font-display text-lg font-bold tracking-[-0.02em]">仓库元信息</h2>
-              <p class="mt-1 text-[10px] text-ink-soft">由云斋服务实时读取</p>
+              <h2 class="font-display text-lg font-bold tracking-[-0.02em]">模型信息</h2>
             </div>
             <span
               class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10px] font-bold"
@@ -742,19 +991,123 @@ onBeforeUnmount(() => {
           </dl>
         </section>
 
-        <section class="rounded-[22px] border border-ink/10 bg-[#fbfbf8] p-4">
-          <div class="flex items-start gap-3">
-            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-jade">
-              <AppIcon name="shield" class="h-4 w-4" />
-            </span>
-            <div>
-              <p class="text-[11px] font-semibold text-ink">当前更新时间</p>
-              <p class="mt-1 text-[10px] text-ink-soft">{{ formatTime(details.updated_at) }}</p>
-            </div>
-          </div>
-        </section>
       </aside>
     </div>
+
+    <Teleport to="body">
+      <Transition
+        enter-active-class="transition duration-200"
+        enter-from-class="opacity-0"
+        enter-to-class="opacity-100"
+        leave-active-class="transition duration-150"
+        leave-from-class="opacity-100"
+        leave-to-class="opacity-0"
+      >
+        <div
+          v-if="previewFile"
+          class="fixed inset-0 z-[75] flex items-center justify-center overflow-y-auto bg-ink/45 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="file-preview-title"
+          @click.self="closeFilePreview"
+        >
+          <section
+            class="my-auto flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-[24px] border border-white/20 bg-white shadow-2xl"
+          >
+            <header
+              class="flex shrink-0 items-start justify-between gap-4 border-b border-ink/10 px-5 py-4 sm:px-6"
+            >
+              <div class="min-w-0">
+                <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-jade">
+                  只读文件预览
+                </p>
+                <h2
+                  id="file-preview-title"
+                  class="mt-1 truncate font-mono text-sm font-bold text-ink"
+                  :title="previewFile.relative_path"
+                >
+                  {{ previewFile.relative_path }}
+                </h2>
+                <p class="mt-1 text-[10px] text-ink-soft">
+                  {{ formatBytes(previewFile.size_bytes) }} ·
+                  {{ previewFile.content_type || 'application/octet-stream' }}
+                </p>
+              </div>
+              <button
+                type="button"
+                class="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink-soft transition hover:bg-paper hover:text-ink"
+                aria-label="关闭文件预览"
+                @click="closeFilePreview"
+              >
+                <AppIcon name="close" class="h-4 w-4" />
+              </button>
+            </header>
+
+            <div class="min-h-0 flex-1 overflow-auto bg-[#fbfbf8] p-5 sm:p-6">
+              <div v-if="previewLoading" class="space-y-3 rounded-xl border border-ink/10 bg-white p-5">
+                <div class="h-4 w-2/5 animate-pulse rounded bg-ink/5" />
+                <div class="h-3 w-full animate-pulse rounded bg-ink/5" />
+                <div class="h-3 w-11/12 animate-pulse rounded bg-ink/5" />
+                <div class="h-3 w-4/5 animate-pulse rounded bg-ink/5" />
+              </div>
+
+              <div
+                v-else-if="previewError"
+                class="flex items-start gap-3 rounded-xl border border-[#d9aaa0] bg-[#fff8f6] px-4 py-4 text-xs text-[#8f3d2e]"
+              >
+                <AppIcon name="alert" class="mt-0.5 h-4 w-4 shrink-0" />
+                <p class="leading-5">{{ previewError }}</p>
+              </div>
+
+              <div
+                v-else-if="previewKind === 'image' && details"
+                class="flex min-h-[300px] items-center justify-center rounded-xl border border-ink/10 bg-white p-4"
+              >
+                <img
+                  :src="modelFileUrl(details.id, previewFile.relative_path)"
+                  :alt="previewFile.relative_path"
+                  class="max-h-[70vh] max-w-full object-contain"
+                />
+              </div>
+
+              <iframe
+                v-else-if="previewKind === 'pdf' && details"
+                :src="modelFileUrl(details.id, previewFile.relative_path)"
+                :title="previewFile.relative_path"
+                class="h-[72vh] min-h-[480px] w-full rounded-xl border border-ink/10 bg-white"
+              />
+
+              <div
+                v-else-if="previewKind === 'markdown' && details"
+                class="rounded-xl border border-ink/10 bg-white px-5 py-6 sm:px-7"
+              >
+                <MarkdownReader :source="previewText" :model-id="details.id" />
+              </div>
+
+              <pre
+                v-else-if="previewKind === 'json' || previewKind === 'text'"
+                class="min-h-[240px] overflow-auto rounded-xl border border-ink/10 bg-white p-4 text-left font-mono text-[11px] leading-6 text-ink"
+              ><code class="block whitespace-pre-wrap break-words text-left">{{ previewText }}</code></pre>
+
+              <div
+                v-else
+                class="flex flex-col items-center rounded-xl border border-ink/10 bg-white px-6 py-14 text-center"
+              >
+                <span class="grid h-12 w-12 place-items-center rounded-2xl bg-paper text-ink-soft">
+                  <AppIcon name="folder" class="h-5 w-5" />
+                </span>
+                <h3 class="mt-4 font-display text-lg font-bold text-ink">
+                  此文件无法在浏览器中阅读
+                </h3>
+                <p class="mt-1.5 max-w-md text-xs leading-5 text-ink-soft">
+                  这是二进制文件，这里只显示文件信息，不会自动下载或修改文件。
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </Transition>
+    </Teleport>
 
     <Teleport to="body">
       <Transition

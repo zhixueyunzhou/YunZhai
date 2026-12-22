@@ -34,6 +34,18 @@ class UpdateModelRequest(BaseModel):
         return normalize_repo_id(value)
 
 
+class ModelFacetsResponse(BaseModel):
+    tasks: list[str] = Field(default_factory=list)
+    architectures: list[str] = Field(default_factory=list)
+    parameter_sizes: list[str] = Field(default_factory=list)
+    quantizations: list[str] = Field(default_factory=list)
+    formats: list[str] = Field(default_factory=list)
+    libraries: list[str] = Field(default_factory=list)
+    languages: list[str] = Field(default_factory=list)
+    licenses: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
+
+
 class ModelResponse(BaseModel):
     id: str
     name: str
@@ -44,6 +56,9 @@ class ModelResponse(BaseModel):
     file_count: int
     size_bytes: int
     error: str | None
+    tags: list[str] = Field(default_factory=list)
+    facets: ModelFacetsResponse = Field(default_factory=ModelFacetsResponse)
+    parameter_count: int | None = None
     created_at: str | None
     updated_at: str | None
 

@@ -30,11 +30,11 @@ const { models, loading, readyCount, uploadingCount, failedCount, refreshAll } =
           刷新任务
         </button>
         <RouterLink
-          :to="{ name: 'models' }"
+          :to="{ name: 'upload' }"
           class="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark"
         >
-          <AppIcon name="terminal" class="h-4 w-4" />
-          查看上传命令
+          <AppIcon name="upload" class="h-4 w-4" />
+          上传模型
         </RouterLink>
       </div>
     </section>
@@ -78,11 +78,11 @@ const { models, loading, readyCount, uploadingCount, failedCount, refreshAll } =
         <h3 class="mt-4 font-display text-lg font-bold">还没有上传任务</h3>
         <p class="mt-1.5 text-xs text-ink-soft">在终端运行 yunzhai upload 后，任务会显示在这里。</p>
         <RouterLink
-          :to="{ name: 'models' }"
+          :to="{ name: 'upload' }"
           class="mt-4 inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[11px] font-semibold text-white"
         >
-          <AppIcon name="terminal" class="h-3.5 w-3.5" />
-          查看上传命令
+          <AppIcon name="upload" class="h-3.5 w-3.5" />
+          上传模型
         </RouterLink>
       </div>
     </section>

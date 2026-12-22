@@ -9,6 +9,13 @@ from pymongo.collection import Collection
 
 from app.core.config import Settings
 from app.utils.model_identity import repo_id_key
+from app.utils.model_tags import (
+    MODEL_METADATA_VERSION,
+    empty_model_facets,
+    merge_model_tags,
+    model_facets_to_tags,
+    normalize_model_facets,
+)
 
 
 def _utcnow() -> datetime:
@@ -20,6 +27,14 @@ def _isoformat(value: datetime | None) -> str | None:
 
 
 def serialize_model(document: dict[str, Any]) -> dict[str, Any]:
+    raw_tags = document.get("tags")
+    facets = normalize_model_facets(document.get("facets"))
+    tags = (
+        merge_model_tags(raw_tags)
+        if isinstance(raw_tags, list) and raw_tags
+        else model_facets_to_tags(facets)
+    )
+    raw_parameter_count = document.get("parameter_count")
     return {
         "id": document["_id"],
         "name": document["name"],
@@ -30,6 +45,16 @@ def serialize_model(document: dict[str, Any]) -> dict[str, Any]:
         "file_count": document.get("file_count", 0),
         "size_bytes": document.get("size_bytes", 0),
         "error": document.get("error"),
+        "tags": tags,
+        "facets": facets,
+        "parameter_count": (
+            int(raw_parameter_count)
+            if isinstance(raw_parameter_count, (int, float))
+            and raw_parameter_count > 0
+            else None
+        ),
+        "tags_indexed": bool(document.get("tags_indexed", False)),
+        "metadata_version": int(document.get("metadata_version") or 0),
         "created_at": _isoformat(document.get("created_at")),
         "updated_at": _isoformat(document.get("updated_at")),
     }
@@ -98,6 +123,11 @@ class ModelRepository:
             "file_count": 0,
             "size_bytes": 0,
             "error": None,
+            "tags": [],
+            "facets": empty_model_facets(),
+            "parameter_count": None,
+            "tags_indexed": False,
+            "metadata_version": 0,
             "created_at": now,
             "updated_at": now,
         }
@@ -124,6 +154,44 @@ class ModelRepository:
                     "name": name,
                     "name_key": repo_id_key(name),
                     "updated_at": _utcnow(),
+                }
+            },
+            return_document=ReturnDocument.AFTER,
+        )
+        return serialize_model(document) if document else None
+
+    def set_model_tags(
+        self,
+        model_id: str,
+        tags: list[str],
+    ) -> dict[str, Any] | None:
+        return self.set_model_metadata(
+            model_id,
+            tags,
+            empty_model_facets(),
+            None,
+        )
+
+    def set_model_metadata(
+        self,
+        model_id: str,
+        tags: list[str],
+        facets: dict[str, list[str]],
+        parameter_count: int | None,
+    ) -> dict[str, Any] | None:
+        normalized_facets = normalize_model_facets(facets)
+        document = self._models.find_one_and_update(
+            {"_id": model_id},
+            {
+                "$set": {
+                    "tags": merge_model_tags(
+                        tags,
+                        model_facets_to_tags(normalized_facets),
+                    ),
+                    "facets": normalized_facets,
+                    "parameter_count": parameter_count,
+                    "tags_indexed": True,
+                    "metadata_version": MODEL_METADATA_VERSION,
                 }
             },
             return_document=ReturnDocument.AFTER,
@@ -257,6 +325,8 @@ class ModelRepository:
                 "$set": {
                     "status": "ready",
                     "error": None,
+                    "tags_indexed": False,
+                    "metadata_version": 0,
                     "updated_at": _utcnow(),
                 }
             },

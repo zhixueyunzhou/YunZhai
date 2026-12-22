@@ -39,8 +39,9 @@ const headerSearch = ref<HTMLInputElement | null>(null)
 const workspaceNav = computed<NavItem[]>(() => [
   { label: '工作台', icon: 'dashboard', routeName: 'dashboard' },
   { label: '模型仓库', icon: 'cube', routeName: 'models', count: models.value.length },
+  { label: '上传模型', icon: 'upload', routeName: 'upload' },
   { label: '存储管理', icon: 'database', routeName: 'storage' },
-  { label: '上传任务', icon: 'upload', routeName: 'tasks', count: uploadingCount.value },
+  { label: '上传任务', icon: 'list', routeName: 'tasks', count: uploadingCount.value },
 ])
 
 const systemNav: NavItem[] = [
@@ -50,6 +51,9 @@ const systemNav: NavItem[] = [
 
 const pageTitle = computed(() => String(route.meta.title ?? '工作台'))
 const pageSection = computed(() => String(route.meta.section ?? '工作区'))
+const isModelArea = computed(
+  () => route.name === 'models' || route.name === 'model-detail',
+)
 
 function isActive(routeName: string): boolean {
   if (routeName === 'models' && route.name === 'model-detail') return true
@@ -275,7 +279,7 @@ onBeforeUnmount(() => {
       </div>
     </aside>
 
-    <div class="lg:pl-[248px]">
+    <div class="flex min-h-screen flex-col lg:pl-[248px]">
       <header class="sticky top-0 z-30 border-b border-ink/10 bg-[#f4f4ee]/88 backdrop-blur-xl">
         <div class="flex h-[68px] items-center gap-3 px-4 sm:px-6 lg:px-8">
           <button
@@ -358,7 +362,14 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <main class="mx-auto max-w-[1540px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main
+        class="mx-auto flex w-full flex-1 flex-col px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
+        :class="
+          isModelArea
+            ? 'max-w-none'
+            : 'max-w-[1540px]'
+        "
+      >
         <div
           v-if="loadError"
           class="mb-5 flex flex-col gap-3 rounded-2xl border border-[#d9aaa0] bg-[#fff8f6] px-4 py-3.5 text-xs text-[#8f3d2e] sm:flex-row sm:items-center sm:justify-between"
@@ -390,14 +401,14 @@ onBeforeUnmount(() => {
             <component :is="Component" :key="String(route.name)" />
           </Transition>
         </RouterView>
+      </main>
 
-        <footer
-          class="mt-7 flex flex-col gap-2 border-t border-ink/10 py-5 text-[10px] text-ink-soft/65 sm:flex-row sm:items-center sm:justify-between"
-        >
+      <footer class="mt-auto border-t border-ink/10 px-4 py-5 text-[10px] text-ink-soft/65 sm:px-6 lg:px-8">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 YunZhai · 一方云斋，尽藏万象模型</p>
           <p>RustFS 私有存储 · CLI 上传下载 · MongoDB 元数据</p>
-        </footer>
-      </main>
+        </div>
+      </footer>
     </div>
 
     <Transition

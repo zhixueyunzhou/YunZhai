@@ -37,8 +37,21 @@ from app.schemas.model import (
 from app.storage.object_storage import PRESIGN_EXPIRES_SECONDS, ObjectStorage
 from app.utils.files import normalize_relative_path, stream_size
 from app.utils.model_identity import repo_id_key
+from app.utils.model_tags import (
+    MODEL_METADATA_VERSION,
+    ModelTagProfile,
+    build_model_metadata_profile,
+    normalize_model_facets,
+    parse_gguf_metadata,
+    parse_safetensors_header,
+    parse_safetensors_header_size,
+    select_weight_file,
+)
 
 logger = logging.getLogger("yunzhai")
+
+GGUF_METADATA_READ_BYTES = 2 * 1024 * 1024
+SAFETENSORS_HEADER_PROBE_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,13 +90,185 @@ class ModelService:
         logger.error("RustFS 操作失败", exc_info=exc)
         return StorageUnavailableError()
 
+    def _read_storage_bytes(
+        self,
+        object_key: str,
+        start: int,
+        length: int,
+        total_size: int,
+    ) -> bytes:
+        if start < 0 or length <= 0 or total_size <= 0 or start >= total_size:
+            return b""
+        end = min(total_size - 1, start + length - 1)
+        if end < start:
+            return b""
+
+        getter = getattr(self._storage, "get_object", None)
+        if not callable(getter):
+            return b""
+
+        response = None
+        try:
+            response = getter(object_key, f"bytes={start}-{end}")
+            body = response.get("Body") if isinstance(response, dict) else None
+            if body is None:
+                return b""
+            return body.read(end - start + 1)
+        except (BotoCoreError, ClientError, KeyError, OSError, AttributeError):
+            return b""
+        finally:
+            if response is not None and isinstance(response, dict):
+                body = response.get("Body")
+                close = getattr(body, "close", None)
+                if callable(close):
+                    close()
+
+    def _read_weight_profile(
+        self,
+        file_record: dict,
+        reference_names: list[object],
+    ) -> ModelTagProfile:
+        relative_path = str(file_record.get("relative_path") or "").lower()
+        object_key = str(file_record.get("object_key") or "")
+        size_bytes = int(file_record.get("size_bytes") or 0)
+        if not object_key or size_bytes <= 0:
+            return ModelTagProfile()
+
+        if relative_path.endswith(".gguf"):
+            header = self._read_storage_bytes(
+                object_key,
+                0,
+                min(size_bytes, GGUF_METADATA_READ_BYTES),
+                size_bytes,
+            )
+            return parse_gguf_metadata(header, reference_names)
+
+        if relative_path.endswith(".safetensors"):
+            probe = self._read_storage_bytes(
+                object_key,
+                0,
+                min(size_bytes, SAFETENSORS_HEADER_PROBE_BYTES),
+                size_bytes,
+            )
+            header_size = parse_safetensors_header_size(probe)
+            if header_size is None:
+                return ModelTagProfile()
+            if header_size + 8 <= len(probe):
+                raw_header = probe[8 : 8 + header_size]
+            else:
+                raw_header = self._read_storage_bytes(
+                    object_key,
+                    8,
+                    header_size,
+                    size_bytes,
+                )
+            return parse_safetensors_header(
+                raw_header[:header_size],
+                reference_names,
+            )
+
+        return ModelTagProfile()
+
+    def _index_model_tags(
+        self,
+        model: dict,
+        files: list[dict] | None = None,
+    ) -> dict:
+        if (
+            model.get("tags_indexed")
+            and model.get("tags")
+            and model.get("metadata_version") == MODEL_METADATA_VERSION
+        ):
+            return model
+
+        if files is None:
+            get_files = getattr(self._repository, "get_model_files", None)
+            if callable(get_files):
+                try:
+                    files = get_files(str(model["id"])) or []
+                except PyMongoError as exc:
+                    logger.warning("读取模型文件以索引标签失败", exc_info=exc)
+                    files = []
+            else:
+                files = []
+
+        weight_file = select_weight_file(files)
+        reference_names: list[object] = [model.get("name")]
+        if weight_file:
+            reference_names.append(weight_file.get("relative_path"))
+        weight_profile = (
+            self._read_weight_profile(dict(weight_file), reference_names)
+            if weight_file
+            else ModelTagProfile()
+        )
+        profile = build_model_metadata_profile(
+            files,
+            weight_profile,
+            reference_names,
+        )
+        tags = profile.flat_tags()
+        facets = profile.to_facets()
+        parameter_count = profile.parameter_count
+
+        set_metadata = getattr(self._repository, "set_model_metadata", None)
+        if callable(set_metadata):
+            try:
+                updated = set_metadata(
+                    str(model["id"]),
+                    tags,
+                    facets,
+                    parameter_count,
+                )
+            except PyMongoError as exc:
+                logger.warning("保存模型标签失败", exc_info=exc)
+                return {
+                    **model,
+                    "tags": tags,
+                    "facets": facets,
+                    "parameter_count": parameter_count,
+                }
+            return updated or {
+                **model,
+                "tags": tags,
+                "facets": facets,
+                "parameter_count": parameter_count,
+                "tags_indexed": True,
+                "metadata_version": MODEL_METADATA_VERSION,
+            }
+
+        set_tags = getattr(self._repository, "set_model_tags", None)
+        if callable(set_tags):
+            try:
+                updated = set_tags(str(model["id"]), tags)
+            except PyMongoError as exc:
+                logger.warning("保存模型标签失败", exc_info=exc)
+                updated = None
+            if updated:
+                return {
+                    **updated,
+                    "facets": normalize_model_facets(
+                        updated.get("facets") or facets
+                    ),
+                    "parameter_count": parameter_count,
+                    "metadata_version": MODEL_METADATA_VERSION,
+                }
+        return {
+            **model,
+            "tags": tags,
+            "facets": facets,
+            "parameter_count": parameter_count,
+            "tags_indexed": True,
+            "metadata_version": MODEL_METADATA_VERSION,
+        }
+
     def list_models(self) -> ModelListResponse:
         try:
             models = self._repository.list_models()
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
-        items = [ModelResponse.model_validate(model) for model in models]
+        indexed_models = [self._index_model_tags(model) for model in models]
+        items = [ModelResponse.model_validate(model) for model in indexed_models]
         return ModelListResponse(
             items=items,
             total=len(items),
@@ -140,6 +325,7 @@ class ModelService:
         except PyMongoError as exc:
             raise self._mongo_unavailable(exc) from exc
 
+        model = self._index_model_tags(model, files or [])
         return ModelDetailsResponse(
             **model,
             files=[
@@ -598,7 +784,8 @@ class ModelService:
                 raise self._mongo_unavailable(exc) from exc
             raise BadRequestError("模型目录中没有可上传的文件")
 
-        return ModelResponse.model_validate(model)
+        indexed_model = self._index_model_tags(model)
+        return ModelResponse.model_validate(indexed_model)
 
     def fail_model(
         self,
