@@ -95,14 +95,11 @@
 
 ## 系统架构
 
-```mermaid
-flowchart LR
-  browser["浏览器 / Web UI"] -->|REST API| api["FastAPI 服务"]
-  cli["yunzhai CLI"] -->|创建仓库、申请预签名地址| api
-  api --> mongo[("MongoDB")]
-  api -->|检查、校验与清理对象| rustfs[("RustFS / S3 对象存储")]
-  cli -->|分片直传或断点下载| rustfs
-```
+- **浏览器 / Web UI**：通过 FastAPI 提供的 REST API 查看仓库信息、统计数据和系统状态。
+- **yunzhai CLI**：向服务端创建仓库并申请预签名地址，随后直接连接 RustFS 上传或下载文件。
+- **FastAPI 服务**：管理 MongoDB 元数据，并负责对象校验、清理和仓库操作。
+- **MongoDB**：保存仓库 ID、文件数量、大小、README、标签和上传状态。
+- **RustFS / S3 对象存储**：保存模型和数据库文件，由 CLI 通过分片上传或断点续传直接读写。
 
 对象在 RustFS 中按仓库类型隔离存放：
 
@@ -111,7 +108,7 @@ models/<model_id>/
 databases/<database_id>/
 ```
 
-MongoDB 保存仓库 ID、文件数量、大小、README、标签、上传状态等元数据。仓库 ID 全局唯一且不区分大小写，采用 `命名空间/仓库名` 格式，例如 `Qwen/Qwen3.5-0.8B` 或 `mysql/prod-backup`。
+仓库 ID 全局唯一且不区分大小写，采用 `命名空间/仓库名` 格式，例如 `Qwen/Qwen3.5-0.8B` 或 `mysql/prod-backup`。
 
 ## 快速开始
 
