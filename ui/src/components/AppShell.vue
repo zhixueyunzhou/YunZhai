@@ -258,7 +258,7 @@ onMounted(() => {
       >
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 YunZhai · 一方云斋，尽藏模型与数据</p>
-          <p>面向本地运行的模型与数据仓库，统一管理模型文件与数据库备份</p>
+          <p>面向本地运行的开源模型藏馆，发现并管理来自各方的万千模型。</p>
         </div>
       </footer>
     </div>
