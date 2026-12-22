@@ -20,8 +20,6 @@ interface FacetDatum {
 interface ChartPanel {
   id: string
   title: string
-  subtitle: string
-  badge: string
   span: number
   option: EChartsOption
 }
@@ -47,9 +45,11 @@ const palette = [
 ]
 
 const chartTextColor = '#525252'
-const chartMutedColor = '#737373'
+const chartMutedColor = '#525252'
 const chartGridLine = 'rgba(0, 0, 0, 0.08)'
 const chartAxisLine = 'rgba(0, 0, 0, 0.14)'
+const chartFontSize = 12
+const chartTitleFontSize = 14
 
 const spanClasses: Record<number, string> = {
   2: 'xl:col-span-2',
@@ -326,14 +326,6 @@ function aggregateFacet(
   ]
 }
 
-function facetDistinctCount(key: FacetKey): number {
-  const values = new Set<string>()
-  for (const model of models.value) {
-    for (const value of facetValues(model, key)) values.add(value)
-  }
-  return values.size
-}
-
 function escapeHtml(value: string): string {
   const entities: Record<string, string> = {
     '&': '&amp;',
@@ -366,7 +358,7 @@ function tooltipBase() {
     borderColor: 'rgba(0, 0, 0, 0.12)',
     borderWidth: 1,
     padding: [10, 12],
-    textStyle: { color: '#000000', fontSize: 11 },
+    textStyle: { color: '#000000', fontSize: chartFontSize },
     extraCssText:
       'border-radius:10px;box-shadow:0 14px 36px rgba(0,0,0,.14);backdrop-filter:blur(10px);',
   }
@@ -378,7 +370,7 @@ function emptyChartOption(message: string): EChartsOption {
       text: message,
       left: 'center',
       top: 'middle',
-      textStyle: { color: chartMutedColor, fontSize: 13, fontWeight: 500 },
+      textStyle: { color: chartMutedColor, fontSize: chartTitleFontSize, fontWeight: 500 },
     },
     xAxis: { show: false },
     yAxis: { show: false },
@@ -405,16 +397,16 @@ function centerTextSeries(
       rich: {
         value: {
           color: '#000000',
-          fontSize: 22,
+          fontSize: 24,
           fontWeight: 700,
           fontFamily: '"Noto Serif SC", serif',
-          lineHeight: 27,
+          lineHeight: 30,
           align: 'center' as const,
         },
         label: {
           color: chartTextColor,
-          fontSize: 10,
-          lineHeight: 15,
+          fontSize: chartFontSize,
+          lineHeight: 18,
           align: 'center' as const,
         },
       },
@@ -457,8 +449,8 @@ function donutOption(
       itemGap: 12,
       pageIconColor: '#355f59',
       pageIconInactiveColor: '#a3a3a3',
-      pageTextStyle: { color: chartTextColor, fontSize: 10 },
-      textStyle: { color: chartTextColor, fontSize: 11 },
+      pageTextStyle: { color: chartTextColor, fontSize: chartFontSize },
+      textStyle: { color: chartTextColor, fontSize: chartFontSize },
     },
     series: [
       {
@@ -507,13 +499,13 @@ function horizontalFacetOption(items: FacetDatum[], colorStart: string, colorEnd
         ])
       },
     },
-    grid: { left: 82, right: 20, top: 4, bottom: 10, containLabel: false },
+    grid: { left: 88, right: 20, top: 4, bottom: 10, containLabel: false },
     xAxis: {
       type: 'value',
       minInterval: 1,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: chartTextColor, fontSize: 10 },
+      axisLabel: { color: chartTextColor, fontSize: chartFontSize },
       splitLine: { lineStyle: { color: chartGridLine } },
     },
     yAxis: {
@@ -523,8 +515,8 @@ function horizontalFacetOption(items: FacetDatum[], colorStart: string, colorEnd
       axisTick: { show: false },
       axisLabel: {
         color: '#525252',
-        fontSize: 10,
-        width: 68,
+        fontSize: chartFontSize,
+        width: 74,
         overflow: 'truncate',
       },
     },
@@ -551,21 +543,13 @@ function horizontalFacetOption(items: FacetDatum[], colorStart: string, colorEnd
           show: true,
           position: 'right',
           color: '#000000',
-          fontSize: 10,
+          fontSize: chartFontSize,
           fontWeight: 600,
         },
       },
     ],
   }
 }
-
-const taskDistinct = computed(() => facetDistinctCount('tasks'))
-const architectureDistinct = computed(() => facetDistinctCount('architectures'))
-const quantizationDistinct = computed(() => facetDistinctCount('quantizations'))
-const formatDistinct = computed(() => facetDistinctCount('formats'))
-const libraryDistinct = computed(() => facetDistinctCount('libraries'))
-const licenseDistinct = computed(() => facetDistinctCount('licenses'))
-const tagDistinct = computed(() => facetDistinctCount('tags'))
 
 const parameterStats = computed<FacetDatum[]>(() => {
   const groups = new Map<
@@ -615,10 +599,6 @@ const parameterStats = computed<FacetDatum[]>(() => {
   return items
 })
 
-const parameterDistinct = computed(
-  () => parameterStats.value.filter((item) => item.key !== '__unknown__').length,
-)
-
 const sizeBucketDefinitions = [
   { key: 'lt-1', label: '< 1 GB', max: 1 },
   { key: '1-5', label: '1–5 GB', max: 5 },
@@ -656,8 +636,6 @@ const sizeBucketStats = computed<FacetDatum[]>(() => {
 
   return [...buckets.values()].filter((bucket) => bucket.count > 0)
 })
-
-const sizeBucketCount = computed(() => sizeBucketStats.value.length)
 
 const statusStats = computed<FacetDatum[]>(() => {
   const counts: Record<ModelStatus, number> = {
@@ -725,10 +703,6 @@ const namespaceStats = computed<FacetDatum[]>(() => {
     )
     .slice(0, 8)
 })
-
-const namespaceDistinct = computed(
-  () => new Set(models.value.map((model) => repoNameParts(model.name).namespace || '本地模型')).size,
-)
 
 function localDateKey(date: Date): string {
   return [
@@ -822,12 +796,13 @@ const parameterBarOption = computed<EChartsOption>(() => {
     },
     legend: {
       top: 0,
-      right: 0,
+      left: 'center',
       itemWidth: 9,
       itemHeight: 9,
-      textStyle: { color: chartTextColor, fontSize: 11 },
+      itemGap: 18,
+      textStyle: { color: chartTextColor, fontSize: chartFontSize },
     },
-    grid: { left: 26, right: 30, top: 36, bottom: 28, containLabel: true },
+    grid: { left: 26, right: 30, top: 42, bottom: 28, containLabel: true },
     xAxis: {
       type: 'category',
       data: parameterStats.value.map((item) => item.label),
@@ -835,7 +810,7 @@ const parameterBarOption = computed<EChartsOption>(() => {
       axisTick: { show: false },
       axisLabel: {
         color: chartTextColor,
-        fontSize: 11,
+        fontSize: chartFontSize,
         interval: 0,
         rotate: parameterStats.value.length > 6 ? 24 : 0,
       },
@@ -845,19 +820,25 @@ const parameterBarOption = computed<EChartsOption>(() => {
         type: 'value',
         name: '模型数',
         minInterval: 1,
-        nameTextStyle: { color: chartTextColor, fontSize: 11 },
+        nameGap: 14,
+        nameTextStyle: { color: chartTextColor, fontSize: chartFontSize },
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: chartTextColor, fontSize: 11 },
+        axisLabel: { color: chartTextColor, fontSize: chartFontSize },
         splitLine: { lineStyle: { color: chartGridLine } },
       },
       {
         type: 'value',
         name: 'GB',
-        nameTextStyle: { color: chartTextColor, fontSize: 11 },
+        nameGap: 14,
+        nameTextStyle: {
+          color: chartTextColor,
+          fontSize: chartFontSize,
+          align: 'right',
+        },
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: chartTextColor, fontSize: 11 },
+        axisLabel: { color: chartTextColor, fontSize: chartFontSize },
         splitLine: { show: false },
       },
     ],
@@ -924,7 +905,7 @@ const trendOption = computed<EChartsOption>(() => {
       right: 0,
       itemWidth: 9,
       itemHeight: 9,
-      textStyle: { color: chartTextColor, fontSize: 11 },
+      textStyle: { color: chartTextColor, fontSize: chartFontSize },
     },
     grid: { left: 26, right: 30, top: 36, bottom: 26, containLabel: true },
     xAxis: {
@@ -935,7 +916,7 @@ const trendOption = computed<EChartsOption>(() => {
       axisTick: { show: false },
       axisLabel: {
         color: chartTextColor,
-        fontSize: 11,
+        fontSize: chartFontSize,
         interval: 1,
       },
     },
@@ -945,7 +926,7 @@ const trendOption = computed<EChartsOption>(() => {
         minInterval: 1,
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: chartTextColor, fontSize: 11 },
+        axisLabel: { color: chartTextColor, fontSize: chartFontSize },
         splitLine: { lineStyle: { color: chartGridLine } },
       },
       {
@@ -954,7 +935,7 @@ const trendOption = computed<EChartsOption>(() => {
         axisTick: { show: false },
         axisLabel: {
           color: chartTextColor,
-          fontSize: 11,
+          fontSize: chartFontSize,
           formatter: (value: number) => `${value}G`,
         },
         splitLine: { show: false },
@@ -1021,7 +1002,7 @@ const statusDonutOption = computed<EChartsOption>(() => {
       icon: 'circle',
       itemWidth: 7,
       itemHeight: 7,
-      textStyle: { color: chartTextColor, fontSize: 11 },
+      textStyle: { color: chartTextColor, fontSize: chartFontSize },
     },
     series: [
       {
@@ -1068,7 +1049,7 @@ const coverageRadarOption = computed<EChartsOption>(() => {
         name: item.name,
         max: 100,
       })),
-      axisName: { color: '#525252', fontSize: 10 },
+      axisName: { color: '#525252', fontSize: chartFontSize },
       axisLine: { lineStyle: { color: 'rgba(0, 0, 0, 0.14)' } },
       splitLine: { lineStyle: { color: 'rgba(0, 0, 0, 0.09)' } },
       splitArea: {
@@ -1124,7 +1105,7 @@ const scatterOption = computed<EChartsOption>(() => {
       icon: 'circle',
       itemWidth: 8,
       itemHeight: 8,
-      textStyle: { color: chartTextColor, fontSize: 11 },
+      textStyle: { color: chartTextColor, fontSize: chartFontSize },
     },
     grid: { left: 46, right: 18, top: 42, bottom: 36, containLabel: true },
     xAxis: {
@@ -1132,13 +1113,13 @@ const scatterOption = computed<EChartsOption>(() => {
       name: '参数规模（B）',
       nameLocation: 'middle',
       nameGap: 24,
-      nameTextStyle: { color: chartTextColor, fontSize: 11 },
+      nameTextStyle: { color: chartTextColor, fontSize: chartFontSize },
       scale: true,
       axisLine: { lineStyle: { color: chartAxisLine } },
       axisTick: { show: false },
       axisLabel: {
         color: chartTextColor,
-        fontSize: 11,
+        fontSize: chartFontSize,
         formatter: (value: number) => `${value}B`,
       },
       splitLine: { lineStyle: { color: chartGridLine } },
@@ -1146,13 +1127,13 @@ const scatterOption = computed<EChartsOption>(() => {
     yAxis: {
       type: 'value',
       name: '占用空间（GB）',
-      nameTextStyle: { color: chartTextColor, fontSize: 11 },
+      nameTextStyle: { color: chartTextColor, fontSize: chartFontSize },
       scale: true,
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
         color: chartTextColor,
-        fontSize: 11,
+        fontSize: chartFontSize,
         formatter: (value: number) => `${value}G`,
       },
       splitLine: { lineStyle: { color: chartGridLine } },
@@ -1207,14 +1188,14 @@ const topModelsOption = computed<EChartsOption>(() => {
         ])
       },
     },
-    grid: { left: 88, right: 14, top: 6, bottom: 26, containLabel: false },
+    grid: { left: 92, right: 14, top: 6, bottom: 26, containLabel: false },
     xAxis: {
       type: 'value',
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
         color: chartTextColor,
-        fontSize: 11,
+        fontSize: chartFontSize,
         formatter: (value: number) => formatBytes(value),
       },
       splitLine: { lineStyle: { color: chartGridLine } },
@@ -1226,8 +1207,8 @@ const topModelsOption = computed<EChartsOption>(() => {
       axisTick: { show: false },
       axisLabel: {
         color: '#525252',
-        fontSize: 10,
-        width: 76,
+        fontSize: chartFontSize,
+        width: 80,
         overflow: 'truncate',
       },
     },
@@ -1285,120 +1266,90 @@ const chartPanels = computed<ChartPanel[]>(() => [
   {
     id: 'parameters',
     title: '参数规模与存储',
-    subtitle: '各参数档位的模型数量及占用空间',
-    badge: `${parameterDistinct.value} 档`,
     span: 6,
     option: parameterBarOption.value,
   },
   {
     id: 'trend',
     title: '上传趋势',
-    subtitle: '最近 14 天新增模型与存储增量',
-    badge: `近 14 天 +${trendTotalCount.value}`,
     span: 6,
     option: trendOption.value,
   },
   {
     id: 'scatter',
     title: '参数规模 × 占用空间',
-    subtitle: '气泡大小代表模型文件数量',
-    badge: `${scatterModels.value.length} 件可映射`,
     span: 5,
     option: scatterOption.value,
   },
   {
     id: 'coverage',
     title: '标签覆盖度',
-    subtitle: '任务、架构、参数、格式、语言等 9 类元数据',
-    badge: '9 个维度',
     span: 2,
     option: coverageRadarOption.value,
   },
   {
     id: 'tasks',
     title: '模型任务分布',
-    subtitle: '按任务分类统计模型数量',
-    badge: `${taskDistinct.value} 类`,
     span: 2,
     option: taskDonutOption.value,
   },
   {
     id: 'status',
     title: '模型状态',
-    subtitle: '已存储、上传中与失败任务占比',
-    badge: `${models.value.length} 件`,
     span: 3,
     option: statusDonutOption.value,
   },
   {
     id: 'top-models',
     title: '存储占用 Top 8',
-    subtitle: '按模型占用空间排序',
-    badge: `Top ${topModels.value.length}`,
     span: 4,
     option: topModelsOption.value,
   },
   {
     id: 'architectures',
     title: '模型架构特征',
-    subtitle: 'Transformer、MoE、视觉、音频等架构标签',
-    badge: `${architectureDistinct.value} 类`,
     span: 4,
     option: architectureOption.value,
   },
   {
     id: 'quantizations',
     title: '量化 / 精度分布',
-    subtitle: 'BF16、FP16、GGUF 量化方式等',
-    badge: `${quantizationDistinct.value} 种`,
     span: 2,
     option: quantizationOption.value,
   },
   {
     id: 'formats',
     title: '文件格式分布',
-    subtitle: 'Safetensors、GGUF、ONNX 等权重格式',
-    badge: `${formatDistinct.value} 种`,
     span: 2,
     option: formatOption.value,
   },
   {
     id: 'libraries',
     title: '推理库分布',
-    subtitle: 'Transformers、vLLM、ONNX Runtime 等',
-    badge: `${libraryDistinct.value} 种`,
     span: 2,
     option: libraryOption.value,
   },
   {
     id: 'model-size',
     title: '模型体积分布',
-    subtitle: '按模型占用空间区间统计数量',
-    badge: `${sizeBucketCount.value} 个区间`,
     span: 2,
     option: sizeBucketOption.value,
   },
   {
     id: 'licenses',
     title: '许可证分布',
-    subtitle: '模型开源许可与授权类型',
-    badge: `${licenseDistinct.value} 种`,
     span: 2,
     option: licenseOption.value,
   },
   {
     id: 'tags',
     title: '高频模型标签',
-    subtitle: 'Instruct、LoRA、MoE、推理等扩展标签',
-    badge: `${tagDistinct.value} 个`,
     span: 3,
     option: tagOption.value,
   },
   {
     id: 'namespaces',
     title: '发布方分布',
-    subtitle: '按模型命名空间统计模型数量',
-    badge: `${namespaceDistinct.value} 个`,
     span: 3,
     option: namespaceOption.value,
   },
@@ -1419,21 +1370,9 @@ const chartPanels = computed<ChartPanel[]>(() => [
         class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-ink/10 bg-surface/90 p-2 shadow-[0_12px_28px_-24px_rgba(0,0,0,0.16)]"
         :class="spanClasses[panel.span] ?? ''"
       >
-        <div class="flex shrink-0 items-center justify-between gap-2">
-          <div class="min-w-0">
-            <h2
-              class="truncate font-display text-[14px] font-bold tracking-[-0.01em] text-ink"
-            >
-              {{ panel.title }}
-            </h2>
-            <p class="hidden truncate text-[10px] text-ink-soft/65 2xl:block">
-              {{ panel.subtitle }}
-            </p>
-          </div>
-          <span class="shrink-0 text-[10px] font-semibold text-ink-soft/60">
-            {{ panel.badge }}
-          </span>
-        </div>
+        <h2 class="shrink-0 truncate font-display text-sm font-bold tracking-[-0.01em] text-ink">
+          {{ panel.title }}
+        </h2>
         <div class="relative min-h-0 flex-1">
           <EChart :option="panel.option" class="absolute inset-0" />
         </div>

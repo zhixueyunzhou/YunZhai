@@ -21,7 +21,7 @@ interface SettingsForm {
 }
 
 const inputClass =
-  'h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-xs text-ink outline-none transition placeholder:text-ink-soft/55 focus:border-ink/35 focus:ring-4 focus:ring-black/5'
+  'h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink outline-none transition placeholder:text-ink-soft focus:border-ink/35 focus:ring-4 focus:ring-black/5'
 
 const { loading, s3Connected, mongoConnected, refreshAll } = useYunzhai()
 
@@ -164,20 +164,20 @@ onMounted(() => {
 
 <template>
   <div class="flex h-full min-h-0 flex-col gap-3 overflow-hidden p-4 text-ink">
-    <section class="flex shrink-0 items-center justify-between gap-4">
+    <section class="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0">
-        <h1 class="font-display text-2xl font-bold leading-none tracking-[-0.03em] text-ink">
+        <h1 class="font-display text-2xl font-bold leading-none tracking-[-0.03em] text-ink sm:text-3xl">
           系统设置
         </h1>
-        <p class="mt-1.5 truncate text-xs text-ink-soft">
+        <p class="mt-2 truncate text-sm text-ink-soft">
           修改服务端 .env，用于切换 MongoDB、RustFS 存储桶和局域网命令地址
         </p>
       </div>
 
-      <div class="flex shrink-0 items-center gap-1.5">
+      <div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
         <button
           type="button"
-          class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-ink/10 bg-surface px-3 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-black/[0.03] disabled:opacity-50"
+          class="inline-flex h-10 items-center gap-1.5 rounded-lg border border-ink/10 bg-surface px-3 text-sm font-semibold text-ink transition hover:border-ink/20 hover:bg-black/[0.03] disabled:opacity-50"
           :disabled="settingsLoading || busy"
           @click="loadSettings"
         >
@@ -187,7 +187,7 @@ onMounted(() => {
         <button
           type="submit"
           form="settings-form"
-          class="inline-flex h-9 items-center gap-1.5 rounded-lg border border-ink/10 bg-surface px-3 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-black/[0.03] disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex h-10 items-center gap-1.5 rounded-lg border border-ink/10 bg-surface px-3 text-sm font-semibold text-ink transition hover:border-ink/20 hover:bg-black/[0.03] disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="settingsLoading || busy"
         >
           <AppIcon name="check" class="h-3.5 w-3.5" />
@@ -195,7 +195,7 @@ onMounted(() => {
         </button>
         <button
           type="button"
-          class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-elevated px-3 text-xs font-semibold text-white transition hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex h-10 items-center gap-1.5 rounded-lg bg-elevated px-3 text-sm font-semibold text-white transition hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="settingsLoading || busy"
           @click="saveSettings(true)"
         >
@@ -211,7 +211,7 @@ onMounted(() => {
 
     <div
       v-if="loadError"
-      class="flex shrink-0 flex-col gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700 sm:flex-row sm:items-center sm:justify-between"
+      class="flex shrink-0 flex-col gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between"
     >
       <span class="flex items-center gap-2">
         <AppIcon name="alert" class="h-4 w-4 shrink-0" />
@@ -228,7 +228,7 @@ onMounted(() => {
 
     <div
       v-if="saveError"
-      class="flex shrink-0 items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700"
+      class="flex shrink-0 items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
     >
       <AppIcon name="alert" class="mt-0.5 h-4 w-4 shrink-0" />
       <span>{{ saveError }}</span>
@@ -236,7 +236,7 @@ onMounted(() => {
 
     <div
       v-if="saveMessage"
-      class="flex shrink-0 items-start gap-2 rounded-xl border border-jade/20 bg-jade-light px-3 py-2 text-[11px] text-jade"
+      class="flex shrink-0 items-start gap-2 rounded-xl border border-jade/20 bg-jade-light px-3 py-2.5 text-sm text-jade"
     >
       <AppIcon name="check" class="mt-0.5 h-4 w-4 shrink-0" />
       <span>{{ saveMessage }}</span>
@@ -244,7 +244,7 @@ onMounted(() => {
 
     <div
       v-if="restartRequired"
-      class="flex shrink-0 flex-col gap-2 rounded-xl border border-black/10 bg-black/[0.04] px-3 py-2 text-[11px] text-black/70 sm:flex-row sm:items-center sm:justify-between"
+      class="flex shrink-0 flex-col gap-2 rounded-xl border border-black/10 bg-black/[0.04] px-3 py-2.5 text-sm text-ink-soft sm:flex-row sm:items-center sm:justify-between"
     >
       <span class="flex items-center gap-2">
         <AppIcon name="alert" class="h-4 w-4 shrink-0" />
@@ -280,11 +280,11 @@ onMounted(() => {
                 <h2 class="font-display text-lg font-bold tracking-[-0.02em]">
                   RustFS 对象存储
                 </h2>
-                <p class="mt-1 text-[11px] text-ink-soft">S3 兼容接口与模型存储桶配置</p>
+                <p class="mt-1 text-sm text-ink-soft">S3 兼容接口与模型存储桶配置</p>
               </div>
             </div>
             <span
-              class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold"
+              class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
               :class="s3Connected ? 'bg-jade-light text-jade' : 'bg-red-50 text-red-700'"
             >
               <span
@@ -297,7 +297,7 @@ onMounted(() => {
 
           <div class="mt-4 grid flex-1 content-center gap-3 sm:grid-cols-2">
           <label class="block">
-            <span class="mb-1.5 block text-xs font-semibold text-ink">S3_ENDPOINT_URL</span>
+            <span class="mb-1.5 block text-sm font-semibold text-ink">S3_ENDPOINT_URL</span>
             <input
               v-model="form.s3_endpoint_url"
               type="url"
@@ -309,7 +309,7 @@ onMounted(() => {
           </label>
 
           <label class="block">
-            <span class="mb-1.5 block text-xs font-semibold text-ink">S3_BUCKET</span>
+            <span class="mb-1.5 block text-sm font-semibold text-ink">S3_BUCKET</span>
             <input
               v-model="form.s3_bucket"
               type="text"
@@ -321,7 +321,7 @@ onMounted(() => {
           </label>
 
           <label class="block">
-            <span class="mb-1.5 block text-xs font-semibold text-ink">S3_ACCESS_KEY</span>
+            <span class="mb-1.5 block text-sm font-semibold text-ink">S3_ACCESS_KEY</span>
             <input
               v-model="form.s3_access_key"
               type="text"
@@ -333,7 +333,7 @@ onMounted(() => {
           </label>
 
           <label class="block">
-            <span class="mb-1.5 block text-xs font-semibold text-ink">S3_REGION</span>
+            <span class="mb-1.5 block text-sm font-semibold text-ink">S3_REGION</span>
             <input
               v-model="form.s3_region"
               type="text"
@@ -345,11 +345,11 @@ onMounted(() => {
           </label>
 
           <label class="block sm:col-span-2">
-            <span class="mb-1.5 flex items-center justify-between gap-3 text-xs font-semibold text-ink">
+            <span class="mb-1.5 flex items-center justify-between gap-3 text-sm font-semibold text-ink">
               <span>S3_SECRET_KEY</span>
               <span
                 v-if="secretConfigured"
-                class="rounded-full bg-jade-light px-2 py-0.5 text-[10px] font-bold text-jade"
+                class="rounded-full bg-jade-light px-2 py-0.5 text-xs font-bold text-jade"
               >
                 已配置
               </span>
@@ -361,7 +361,7 @@ onMounted(() => {
               :placeholder="secretConfigured ? '留空保持不变，输入新值可替换' : '输入 Secret Key'"
               :class="inputClass"
             />
-            <span class="mt-1.5 block text-[11px] leading-4 text-ink-soft">
+            <span class="mt-1.5 block text-xs leading-5 text-ink-soft">
               现有 Secret Key 不会回传到浏览器，留空表示继续使用 .env 中的原值。
             </span>
           </label>
@@ -383,11 +383,11 @@ onMounted(() => {
                   <h2 class="font-display text-lg font-bold tracking-[-0.02em]">
                     MongoDB 元数据
                   </h2>
-                  <p class="mt-1 text-[11px] text-ink-soft">重启后切换模型记录所在数据库</p>
+                  <p class="mt-1 text-sm text-ink-soft">重启后切换模型记录所在数据库</p>
                 </div>
               </div>
               <span
-                class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold"
+                class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
                 :class="mongoConnected ? 'bg-jade-light text-jade' : 'bg-red-50 text-red-700'"
               >
                 <span
@@ -400,7 +400,7 @@ onMounted(() => {
 
             <div class="mt-4 grid flex-1 content-center gap-4">
           <label class="block">
-            <span class="mb-1.5 block text-xs font-semibold text-ink">MONGO_URI</span>
+            <span class="mb-1.5 block text-sm font-semibold text-ink">MONGO_URI</span>
             <input
               v-model="form.mongo_uri"
               type="text"
@@ -412,7 +412,7 @@ onMounted(() => {
           </label>
 
           <label class="block">
-            <span class="mb-1.5 block text-xs font-semibold text-ink">MONGO_DB</span>
+            <span class="mb-1.5 block text-sm font-semibold text-ink">MONGO_DB</span>
             <input
               v-model="form.mongo_db"
               type="text"
@@ -423,7 +423,7 @@ onMounted(() => {
             />
           </label>
             </div>
-            <p class="mt-auto border-t border-ink/10 pt-3 text-[11px] leading-5 text-ink-soft">
+            <p class="mt-auto border-t border-ink/10 pt-3 text-xs leading-5 text-ink-soft">
               保存前会检查 MongoDB 连接，切换数据库后需要重启服务才能生效。
             </p>
           </section>
@@ -441,13 +441,13 @@ onMounted(() => {
                 <h2 class="font-display text-lg font-bold tracking-[-0.02em]">
                   访问地址与 CORS
                 </h2>
-                <p class="mt-1 text-[11px] text-ink-soft">浏览器生成的 CLI 地址与跨域来源</p>
+                <p class="mt-1 text-sm text-ink-soft">浏览器生成的 CLI 地址与跨域来源</p>
               </div>
             </div>
 
             <div class="mt-4 grid flex-1 content-center gap-4">
           <label class="block">
-            <span class="mb-1.5 block text-xs font-semibold text-ink">
+            <span class="mb-1.5 block text-sm font-semibold text-ink">
               YUNZHAI_PUBLIC_ENDPOINT
             </span>
             <input
@@ -457,13 +457,13 @@ onMounted(() => {
               placeholder="http://192.168.31.241:8000"
               :class="inputClass"
             />
-            <span class="mt-1.5 block text-[11px] leading-4 text-ink-soft">
+            <span class="mt-1.5 block text-xs leading-5 text-ink-soft">
               留空时自动探测本机局域网 IP。多网卡或容器部署时，建议明确填写其他电脑可访问的地址。
             </span>
           </label>
 
           <label class="block">
-            <span class="mb-1.5 block text-xs font-semibold text-ink">CORS_ORIGINS</span>
+            <span class="mb-1.5 block text-sm font-semibold text-ink">CORS_ORIGINS</span>
             <input
               v-model="form.cors_origins"
               type="text"
@@ -471,7 +471,7 @@ onMounted(() => {
               placeholder="http://localhost:5173, http://127.0.0.1:5173"
               :class="inputClass"
             />
-            <span class="mt-1.5 block text-[11px] leading-4 text-ink-soft">
+            <span class="mt-1.5 block text-xs leading-5 text-ink-soft">
               多个地址用逗号分隔。重启服务后生效。
             </span>
           </label>
@@ -481,14 +481,14 @@ onMounted(() => {
       </div>
 
       <div
-        class="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-ink/10 bg-black/[0.03] px-3.5 py-2.5 text-xs text-ink-soft"
+        class="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-ink/10 bg-black/[0.03] px-3.5 py-2.5 text-sm text-ink-soft"
       >
         <span class="truncate">
           配置会写入服务器本地 .env，文件权限设为 600，不会写入 Git。
         </span>
         <button
           type="submit"
-          class="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-elevated px-3.5 text-xs font-semibold text-white transition hover:bg-jade-dark disabled:opacity-50"
+          class="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-elevated px-3.5 text-sm font-semibold text-white transition hover:bg-jade-dark disabled:opacity-50"
           :disabled="saving || settingsLoading || loading"
         >
           <AppIcon name="check" class="h-4 w-4" />

@@ -33,11 +33,6 @@ const facetDefinitions: FacetDefinition[] = [
   { key: 'architectures', label: '模型架构' },
   { key: 'parameter_sizes', label: '参数规模' },
   { key: 'quantizations', label: '量化 / 精度' },
-  { key: 'formats', label: '文件格式' },
-  { key: 'libraries', label: '推理库' },
-  { key: 'languages', label: '语言' },
-  { key: 'licenses', label: '许可证' },
-  { key: 'tags', label: '模型标签' },
 ]
 
 const taskLabels: Record<string, string> = {
@@ -132,6 +127,8 @@ const selectedFacets = ref<Record<FacetKey, string[]>>(emptySelection())
 const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const currentPage = ref(1)
 const listSection = ref<HTMLElement | null>(null)
+const filtersOpen = ref(false)
+const activeFacetKey = ref<FacetKey | null>(null)
 
 const facetGroups = computed<FacetGroup[]>(() =>
   facetDefinitions
@@ -162,6 +159,36 @@ const facetGroups = computed<FacetGroup[]>(() =>
 
 const selectedCount = computed(() =>
   Object.values(selectedFacets.value).reduce((sum, values) => sum + values.length, 0),
+)
+
+const activeFilters = computed(() => {
+  const filters: Array<{
+    key: FacetKey
+    value: string
+    groupLabel: string
+    optionLabel: string
+  }> = []
+
+  for (const group of facetGroups.value) {
+    for (const value of selectedFacets.value[group.key]) {
+      const option = group.options.find((entry) => entry.value === value)
+      filters.push({
+        key: group.key,
+        value,
+        groupLabel: group.label,
+        optionLabel: option?.label ?? value,
+      })
+    }
+  }
+
+  return filters
+})
+
+const activeGroup = computed(
+  () =>
+    facetGroups.value.find((group) => group.key === activeFacetKey.value) ??
+    facetGroups.value[0] ??
+    null,
 )
 
 const hasActiveFilters = computed(
@@ -260,6 +287,20 @@ watch(totalPages, (pages) => {
   if (currentPage.value > pages) currentPage.value = pages
 })
 
+watch(
+  facetGroups,
+  (groups) => {
+    if (!groups.length) {
+      activeFacetKey.value = null
+      return
+    }
+    if (!groups.some((group) => group.key === activeFacetKey.value)) {
+      activeFacetKey.value = groups[0]?.key ?? null
+    }
+  },
+  { immediate: true },
+)
+
 function goToPage(page: number) {
   const nextPage = Math.min(Math.max(1, page), totalPages.value)
   if (nextPage === currentPage.value) return
@@ -279,78 +320,169 @@ function clearFilters() {
 
 function toggleFacet(key: FacetKey, value: string) {
   const selected = selectedFacets.value[key]
+  const isSelected = selected.includes(value)
   selectedFacets.value = {
     ...selectedFacets.value,
-    [key]: selected.includes(value)
+    [key]: isSelected
       ? selected.filter((item) => item !== value)
       : [...selected, value],
   }
+  if (!isSelected) activeFacetKey.value = key
+}
+
+function selectFacetGroup(key: FacetKey) {
+  activeFacetKey.value = key
 }
 </script>
 
 <template>
-  <div class="grid items-start gap-5 xl:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[480px_minmax(0,1fr)]">
+  <div class="grid items-start gap-5 xl:grid-cols-[400px_minmax(0,1fr)] 2xl:grid-cols-[440px_minmax(0,1fr)]">
     <aside
-      class="overflow-hidden rounded-2xl border border-ink/10 bg-surface xl:sticky xl:top-[92px] xl:max-h-[calc(100vh-116px)] xl:overflow-y-auto"
+      class="overflow-hidden rounded-[22px] border border-ink/10 bg-surface shadow-[0_20px_55px_-42px_rgba(0,0,0,0.45)] xl:sticky xl:top-[92px]"
       aria-label="模型筛选"
     >
-      <div class="flex items-center justify-between border-b border-ink/8 px-4 py-3.5">
-        <div>
-          <p class="text-xs font-semibold text-ink">筛选</p>
-          <p v-if="selectedCount" class="mt-0.5 text-[9px] text-ink-soft">
-            已选 {{ selectedCount }} 项
-          </p>
+      <div
+        class="flex items-center justify-between gap-3 border-b border-ink/8 bg-white px-4 py-3.5"
+      >
+        <div class="flex min-w-0 items-center gap-2.5">
+          <span
+            class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-jade-light text-jade"
+          >
+            <AppIcon name="settings" class="h-4 w-4" />
+          </span>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <p class="text-sm font-semibold text-ink">筛选</p>
+              <span
+                v-if="selectedCount"
+                class="rounded-full bg-jade-light px-2 py-0.5 text-xs font-bold text-jade"
+              >
+                {{ selectedCount }}
+              </span>
+            </div>
+            <p class="mt-0.5 truncate text-xs text-ink-soft">
+              {{ selectedCount ? `已选 ${selectedCount} 项条件` : '按分类快速缩小范围' }}
+            </p>
+          </div>
         </div>
-        <button
-          v-if="hasActiveFilters"
-          type="button"
-          class="text-[10px] font-semibold text-jade transition hover:text-jade-dark"
-          @click="clearFilters"
-        >
-          清除
-        </button>
+
+        <div class="flex shrink-0 items-center gap-1.5">
+          <button
+            v-if="hasActiveFilters"
+            type="button"
+            class="rounded-lg px-2 py-1.5 text-xs font-semibold text-jade transition hover:bg-jade-light"
+            @click="clearFilters"
+          >
+            清除
+          </button>
+          <button
+            type="button"
+            class="grid h-9 w-9 place-items-center rounded-xl border border-ink/10 bg-white text-ink-soft transition hover:border-ink/20 hover:text-ink xl:hidden"
+            :aria-expanded="filtersOpen"
+            aria-controls="model-filter-body"
+            :aria-label="filtersOpen ? '收起筛选条件' : '展开筛选条件'"
+            @click="filtersOpen = !filtersOpen"
+          >
+            <AppIcon
+              name="chevronRight"
+              class="h-4 w-4 transition-transform"
+              :class="filtersOpen ? 'rotate-90' : ''"
+            />
+          </button>
+        </div>
       </div>
 
       <div
-        v-if="facetGroups.length"
-        class="grid gap-x-5 gap-y-4 p-3 sm:grid-cols-2 2xl:grid-cols-3"
+        id="model-filter-body"
+        :class="filtersOpen ? 'block' : 'hidden xl:block'"
       >
-        <section v-for="group in facetGroups" :key="group.key" class="min-w-0">
-          <p class="px-2 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-soft/65">
-            {{ group.label }}
-          </p>
-          <div class="mt-2 space-y-1">
+        <div
+          v-if="activeFilters.length"
+          class="border-b border-ink/8 px-4 py-3"
+        >
+          <p class="px-1 text-xs font-semibold text-ink-soft">已选条件</p>
+          <div class="mt-2 flex flex-wrap gap-1.5">
             <button
-              v-for="option in group.options"
-              :key="`${group.key}-${option.value}`"
+              v-for="filter in activeFilters"
+              :key="`${filter.key}-${filter.value}`"
               type="button"
-              class="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[11px] font-semibold transition"
-              :class="
-                selectedFacets[group.key].includes(option.value)
-                  ? 'bg-jade-light text-jade'
-                  : 'text-ink-soft hover:bg-paper hover:text-ink'
-              "
-              :aria-pressed="selectedFacets[group.key].includes(option.value)"
-              @click="toggleFacet(group.key, option.value)"
+              class="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-jade/20 bg-white px-2.5 py-1.5 text-xs font-semibold text-jade shadow-sm transition hover:border-jade/35 hover:bg-jade-light"
+              :aria-label="`移除筛选：${filter.groupLabel} ${filter.optionLabel}`"
+              @click="toggleFacet(filter.key, filter.value)"
             >
-              <span class="truncate" :title="option.label">{{ option.label }}</span>
+              <span class="truncate">
+                {{ filter.groupLabel }}：{{ filter.optionLabel }}
+              </span>
+              <AppIcon name="close" class="h-3 w-3 shrink-0" />
+            </button>
+          </div>
+        </div>
+
+        <div v-if="activeGroup" class="p-3">
+          <div
+            class="grid grid-cols-2 border-b border-ink/8 sm:grid-cols-4"
+            role="tablist"
+            aria-label="筛选分类"
+          >
+            <button
+              v-for="group in facetGroups"
+              :id="`facet-tab-${group.key}`"
+              :key="group.key"
+              type="button"
+              role="tab"
+              :aria-selected="activeGroup.key === group.key"
+              aria-controls="facet-panel"
+              class="relative inline-flex min-w-0 items-center justify-center px-2 py-2.5 text-sm font-semibold transition"
+              :class="
+                activeGroup.key === group.key
+                  ? 'text-jade'
+                  : 'text-ink-soft hover:text-ink'
+              "
+              @click="selectFacetGroup(group.key)"
+            >
+              <span class="truncate">{{ group.label }}</span>
               <span
-                class="rounded-full px-1.5 py-0.5 text-[9px] font-bold"
-                :class="
-                  selectedFacets[group.key].includes(option.value)
-                    ? 'bg-white/80 text-jade'
-                    : 'bg-ink/5'
-                "
-              >
-                {{ option.count }}
+                v-if="activeGroup.key === group.key"
+                class="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-jade"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          <div
+            id="facet-panel"
+            role="tabpanel"
+            :aria-labelledby="`facet-tab-${activeGroup.key}`"
+            class="flex flex-wrap content-start gap-2 pt-3"
+          >
+            <button
+              v-for="option in activeGroup.options"
+              :key="`${activeGroup.key}-${option.value}`"
+              type="button"
+              class="inline-flex max-w-full items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition"
+              :class="
+                selectedFacets[activeGroup.key].includes(option.value)
+                  ? 'border-jade bg-jade text-white shadow-soft'
+                  : 'border-ink/10 bg-white text-ink-soft hover:border-jade/30 hover:bg-jade-light hover:text-jade'
+              "
+              :aria-pressed="selectedFacets[activeGroup.key].includes(option.value)"
+              @click="toggleFacet(activeGroup.key, option.value)"
+            >
+              <AppIcon
+                v-if="selectedFacets[activeGroup.key].includes(option.value)"
+                name="check"
+                class="h-3 w-3 shrink-0"
+              />
+              <span class="min-w-0 max-w-[240px] truncate" :title="option.label">
+                {{ option.label }}
               </span>
             </button>
           </div>
-        </section>
+        </div>
+        <p v-else class="p-4 text-sm leading-6 text-ink-soft">
+          暂无可筛选分类
+        </p>
       </div>
-      <p v-else class="p-4 text-[10px] leading-5 text-ink-soft/65">
-        暂无可筛选分类
-      </p>
     </aside>
 
     <section ref="listSection" class="min-w-0 scroll-mt-24" aria-label="模型列表">
@@ -365,10 +497,10 @@ function toggleFacet(key: FacetKey, value: string) {
             v-model="searchQuery"
             type="search"
             placeholder="搜索模型、分类或参数规模..."
-            class="h-10 w-full rounded-xl border border-ink/10 bg-surface pl-9 pr-3 text-xs outline-none transition placeholder:text-ink-soft/60 focus:border-jade/40 focus:ring-4 focus:ring-jade/10"
+            class="h-10 w-full rounded-xl border border-ink/10 bg-surface pl-9 pr-3 text-sm outline-none transition placeholder:text-ink-soft focus:border-jade/40 focus:ring-4 focus:ring-jade/10"
           />
         </label>
-        <span class="ml-auto shrink-0 text-[11px] text-ink-soft">
+        <span class="ml-auto shrink-0 text-sm text-ink-soft">
           {{ filteredModels.length }} / {{ models.length }}
         </span>
       </div>
@@ -383,10 +515,10 @@ function toggleFacet(key: FacetKey, value: string) {
             </span>
             <template v-if="models.length">
               <h3 class="mt-4 font-display text-lg font-bold">没有符合条件的模型</h3>
-              <p class="mt-1.5 text-xs text-ink-soft">调整左侧分类或搜索关键词后再试。</p>
+              <p class="mt-1.5 text-sm text-ink-soft">调整左侧分类或搜索关键词后再试。</p>
               <button
                 type="button"
-                class="mt-4 rounded-lg bg-elevated px-4 py-2 text-[11px] font-semibold text-white transition hover:bg-jade-dark"
+                class="mt-4 rounded-lg bg-elevated px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-jade-dark"
                 @click="clearFilters"
               >
                 清除筛选
@@ -394,7 +526,7 @@ function toggleFacet(key: FacetKey, value: string) {
             </template>
             <template v-else>
               <h3 class="mt-4 font-display text-lg font-bold">暂无模型</h3>
-              <p class="mt-1.5 text-xs text-ink-soft">模型上传到私有存储后会显示在这里。</p>
+              <p class="mt-1.5 text-sm text-ink-soft">模型上传到私有存储后会显示在这里。</p>
             </template>
           </div>
         </template>
@@ -405,14 +537,14 @@ function toggleFacet(key: FacetKey, value: string) {
         class="mt-4 flex flex-col gap-3 border-t border-ink/10 pt-4 sm:flex-row sm:items-center sm:justify-between"
         aria-label="模型分页"
       >
-        <p class="text-[11px] text-ink-soft">
+        <p class="text-sm text-ink-soft">
           第 {{ pageStart }}–{{ pageEnd }} 个，共 {{ filteredModels.length }} 个模型
         </p>
 
         <div v-if="totalPages > 1" class="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            class="inline-flex h-8 items-center gap-1 rounded-lg border border-ink/10 bg-white px-2.5 text-[11px] font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
+            class="inline-flex h-9 items-center gap-1 rounded-lg border border-ink/10 bg-white px-3 text-sm font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
             :disabled="currentPage === 1"
             @click="goToPage(currentPage - 1)"
           >
@@ -421,13 +553,13 @@ function toggleFacet(key: FacetKey, value: string) {
           </button>
 
           <template v-for="(item, index) in paginationItems" :key="`${item}-${index}`">
-            <span v-if="typeof item === 'string'" class="px-1 text-[11px] text-ink-soft">
+            <span v-if="typeof item === 'string'" class="px-1 text-sm text-ink-soft">
               ...
             </span>
             <button
               v-else
               type="button"
-              class="grid h-8 min-w-8 place-items-center rounded-lg px-2 text-[11px] font-semibold transition"
+              class="grid h-9 min-w-9 place-items-center rounded-lg px-2 text-sm font-semibold transition"
               :class="
                 currentPage === item
                   ? 'bg-jade text-white'
@@ -442,7 +574,7 @@ function toggleFacet(key: FacetKey, value: string) {
 
           <button
             type="button"
-            class="inline-flex h-8 items-center gap-1 rounded-lg border border-ink/10 bg-white px-2.5 text-[11px] font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
+            class="inline-flex h-9 items-center gap-1 rounded-lg border border-ink/10 bg-white px-3 text-sm font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
             :disabled="currentPage === totalPages"
             @click="goToPage(currentPage + 1)"
           >

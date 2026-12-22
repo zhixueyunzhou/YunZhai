@@ -31,14 +31,14 @@ function copyModelPrefix(model: ModelRecord) {
 </script>
 
 <template>
-  <div v-if="loading" class="flex items-center justify-center gap-2 px-6 py-16 text-xs text-ink-soft">
+  <div v-if="loading" class="flex items-center justify-center gap-2 px-6 py-16 text-sm text-ink-soft">
     <span class="h-2 w-2 animate-pulse-soft rounded-full bg-jade" />
     正在读取模型仓库...
   </div>
 
   <div v-else-if="items.length">
     <div
-      class="hidden grid-cols-[minmax(0,2fr)_74px_94px_94px_112px] gap-3 border-b border-ink/8 bg-black/[0.03] px-6 py-2.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-soft/70 sm:grid"
+      class="hidden grid-cols-[minmax(0,2fr)_74px_94px_94px_112px] gap-3 border-b border-ink/8 bg-black/[0.03] px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-soft sm:grid"
     >
       <span>模型</span>
       <span>文件</span>
@@ -60,8 +60,8 @@ function copyModelPrefix(model: ModelRecord) {
             {{ monogram(model.name) }}
           </span>
           <div class="min-w-0">
-            <h3 class="truncate text-[13px] font-semibold text-ink">{{ model.name }}</h3>
-            <p class="mt-1 truncate text-[10px] text-ink-soft">
+            <h3 class="truncate text-sm font-semibold text-ink">{{ model.name }}</h3>
+            <p class="mt-1 truncate text-xs text-ink-soft">
               {{ formatTime(model.updated_at) }}
               <span class="sm:hidden">
                 · {{ model.file_count }} 个文件 · {{ formatBytes(model.size_bytes) }}
@@ -70,17 +70,17 @@ function copyModelPrefix(model: ModelRecord) {
           </div>
         </div>
 
-        <span class="hidden text-[11px] font-semibold text-ink sm:block">
+        <span class="hidden text-sm font-semibold text-ink sm:block">
           {{ model.file_count }}
         </span>
 
-        <span class="hidden text-[11px] font-semibold text-ink sm:block">
+        <span class="hidden text-sm font-semibold text-ink sm:block">
           {{ formatBytes(model.size_bytes) }}
         </span>
 
         <span class="hidden sm:block">
           <span
-            class="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[10px] font-semibold"
+            class="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold"
             :class="statusClass(model.status)"
           >
             <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(model.status)" />
@@ -91,7 +91,7 @@ function copyModelPrefix(model: ModelRecord) {
         <div class="flex items-center justify-end gap-1.5">
           <RouterLink
             :to="{ name: 'model-detail', params: { modelId: model.id } }"
-            class="inline-flex items-center gap-1.5 rounded-lg bg-elevated px-2.5 py-2 text-[10px] font-bold text-white transition hover:bg-jade-dark"
+            class="inline-flex items-center gap-1.5 rounded-lg bg-elevated px-2.5 py-2 text-sm font-bold text-white transition hover:bg-jade-dark"
           >
             <AppIcon name="terminal" class="h-3.5 w-3.5" />
             命令
@@ -119,7 +119,7 @@ function copyModelPrefix(model: ModelRecord) {
         <AppIcon name="cube" class="h-5 w-5" />
       </span>
       <h3 class="mt-4 font-display text-lg font-bold">还没有上传模型</h3>
-      <p class="mt-1.5 text-xs text-ink-soft">选择包含模型文件的本地文件夹即可开始。</p>
+      <p class="mt-1.5 text-sm text-ink-soft">选择包含模型文件的本地文件夹即可开始。</p>
     </div>
   </slot>
 </template>

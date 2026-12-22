@@ -32,13 +32,13 @@ import AppIcon from '@/components/AppIcon.vue'
         </p>
 
         <h1
-          class="home-reveal home-delay-1 mt-5 whitespace-nowrap font-display text-xl font-bold leading-[1.15] tracking-[-0.03em] text-white/85 sm:text-2xl xl:text-[32px]"
+          class="home-reveal home-delay-1 mt-5 whitespace-nowrap font-display text-2xl font-bold leading-[1.15] tracking-[-0.03em] text-white/90 sm:text-3xl"
         >
           一方云斋，尽藏万象模型
         </h1>
 
         <p
-          class="home-reveal home-delay-2 mt-5 max-w-xl text-sm leading-7 text-white/65 sm:text-[15px]"
+          class="home-reveal home-delay-2 mt-5 max-w-xl text-base leading-7 text-white/85 sm:text-lg"
         >
           面向本地运行的开源模型藏馆，发现、管理并运行来自各方的万千模型。
         </p>
@@ -46,14 +46,14 @@ import AppIcon from '@/components/AppIcon.vue'
         <div class="home-reveal home-delay-3 mt-7 flex flex-wrap items-center gap-2.5">
           <RouterLink
             :to="{ name: 'dashboard' }"
-            class="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-black transition hover:bg-white/85"
+            class="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-white/85"
           >
             查看模型情况
             <AppIcon name="arrowRight" class="h-3.5 w-3.5" />
           </RouterLink>
           <RouterLink
             :to="{ name: 'models' }"
-            class="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/[0.14]"
+            class="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.08] px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/[0.14]"
           >
             <AppIcon name="cube" class="h-3.5 w-3.5" />
             浏览模型仓库

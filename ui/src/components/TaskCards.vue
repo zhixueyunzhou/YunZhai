@@ -33,21 +33,21 @@ function taskDetail(model: ModelRecord): string {
             <AppIcon :name="model.status === 'failed' ? 'alert' : 'upload'" class="h-4 w-4" />
           </span>
           <div class="min-w-0">
-            <p class="truncate text-xs font-semibold text-ink">{{ model.name }}</p>
-            <p class="mt-1 text-[10px] text-ink-soft">
+            <p class="truncate text-sm font-semibold text-ink">{{ model.name }}</p>
+            <p class="mt-1 text-xs text-ink-soft">
               本地文件夹 · {{ formatTime(model.created_at) }}
             </p>
           </div>
         </div>
         <span
-          class="shrink-0 rounded-full px-2 py-1 text-[9px] font-bold"
+          class="shrink-0 rounded-full px-2 py-1 text-xs font-bold"
           :class="statusClass(model.status)"
         >
           {{ statusLabel(model.status) }}
         </span>
       </div>
 
-      <div class="mt-4 flex items-center justify-between gap-3 border-t border-ink/8 pt-3 text-[10px] text-ink-soft">
+      <div class="mt-4 flex items-center justify-between gap-3 border-t border-ink/8 pt-3 text-xs leading-5 text-ink-soft">
         <span class="truncate">{{ taskDetail(model) }}</span>
         <span
           v-if="model.status === 'uploading'"

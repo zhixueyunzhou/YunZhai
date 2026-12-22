@@ -114,10 +114,10 @@ function tagLabel(tag: string): string {
         <div class="min-w-0 flex-1">
           <div class="flex min-w-0 items-center gap-2">
             <h2
-              class="min-w-0 flex-1 truncate text-[14px] font-semibold tracking-[-0.01em] text-ink"
+              class="min-w-0 flex-1 truncate text-sm font-semibold tracking-[-0.01em] text-ink"
               :title="model.name"
             >
-              <span v-if="repoNameParts(model.name).namespace" class="text-ink-soft/70">
+              <span v-if="repoNameParts(model.name).namespace" class="text-ink-soft">
                 {{ repoNameParts(model.name).namespace }}/
               </span>
               <span>{{ repoNameParts(model.name).repository }}</span>
@@ -125,13 +125,13 @@ function tagLabel(tag: string): string {
             <div class="flex shrink-0 items-center gap-1.5">
               <span
                 v-if="parameterLabel(model)"
-                class="rounded-md bg-elevated px-2 py-1 font-mono text-[10px] font-bold text-white"
+                class="rounded-md bg-elevated px-2 py-1 font-mono text-xs font-bold text-white"
               >
                 {{ parameterLabel(model) }}
               </span>
               <span
                 v-if="model.status !== 'ready'"
-                class="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[9px] font-bold"
+                class="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-bold"
                 :class="statusClass(model.status)"
               >
                 <span class="h-1 w-1 rounded-full" :class="statusDotClass(model.status)" />
@@ -142,13 +142,13 @@ function tagLabel(tag: string): string {
 
           <p
             v-if="model.status === 'failed' && model.error"
-            class="mt-2 line-clamp-2 text-[10px] leading-4 text-red-700"
+            class="mt-2 line-clamp-2 text-xs leading-5 text-red-700"
           >
             {{ model.error }}
           </p>
           <p
             v-else
-            class="mt-1.5 truncate text-[10px] text-ink-soft"
+            class="mt-1.5 truncate text-xs text-ink-soft"
             :title="model.source_folder"
           >
             {{ model.source_folder }}
@@ -160,33 +160,33 @@ function tagLabel(tag: string): string {
         <span
           v-for="tag in modelTags(model).slice(0, 4)"
           :key="tag"
-          class="max-w-full truncate rounded-md border border-ink/8 bg-black/[0.04] px-2 py-1 text-[10px] font-medium text-ink-soft"
+          class="max-w-full truncate rounded-md border border-ink/8 bg-black/[0.04] px-2 py-1 text-xs font-medium text-ink-soft"
           :title="tag"
         >
           {{ tagLabel(tag) }}
         </span>
         <span
           v-if="modelTags(model).length > 4"
-          class="rounded-md px-1.5 py-1 text-[10px] font-semibold text-ink-soft/70"
+          class="rounded-md px-1.5 py-1 text-xs font-semibold text-ink-soft"
         >
           +{{ modelTags(model).length - 4 }}
         </span>
       </div>
       <p
         v-else-if="!parameterLabel(model)"
-        class="mt-4 text-[10px] text-ink-soft/55"
+        class="mt-4 text-xs text-ink-soft"
       >
         暂无分类标签
       </p>
 
       <div class="mt-auto flex items-center justify-between gap-3 border-t border-ink/8 pt-3">
-        <span class="min-w-0 truncate text-[10px] text-ink-soft">
+        <span class="min-w-0 truncate text-xs text-ink-soft">
           {{ model.file_count }} 个文件 · {{ formatBytes(model.size_bytes) }} · 更新于
           {{ formatTime(model.updated_at) }}
         </span>
         <AppIcon
           name="arrowRight"
-          class="h-3.5 w-3.5 shrink-0 text-ink-soft/45 transition group-hover:translate-x-0.5 group-hover:text-jade"
+          class="h-3.5 w-3.5 shrink-0 text-ink-soft transition group-hover:translate-x-0.5 group-hover:text-jade"
         />
       </div>
     </RouterLink>

@@ -100,7 +100,7 @@ onMounted(() => {
             class="-m-3 h-16 w-16 shrink-0 object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.16)] transition-transform duration-300 group-hover:-rotate-3"
           />
           <span
-            class="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[20px] font-semibold leading-none tracking-[-0.02em]"
+            class="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xl font-semibold leading-none tracking-[-0.02em]"
             aria-hidden="true"
           >
             YunZhai
@@ -117,13 +117,13 @@ onMounted(() => {
       </div>
 
       <nav class="flex-1 overflow-y-auto px-3 py-5">
-        <p class="px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-soft/65">工作</p>
+        <p class="px-3 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">工作</p>
         <div class="mt-2 space-y-1">
           <RouterLink
             v-for="item in workspaceNav"
             :key="item.routeName"
             :to="{ name: item.routeName }"
-            class="relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition"
+            class="relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition"
             :class="
               isActive(item.routeName)
                 ? 'bg-jade-light font-semibold text-jade'
@@ -139,13 +139,13 @@ onMounted(() => {
           </RouterLink>
         </div>
 
-        <p class="mt-7 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-soft/65">系统</p>
+        <p class="mt-7 px-3 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">系统</p>
         <div class="mt-2 space-y-1">
           <RouterLink
             v-for="item in systemNav"
             :key="item.routeName"
             :to="{ name: item.routeName }"
-            class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium transition"
+            class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition"
             :class="
               isActive(item.routeName)
                 ? 'bg-jade-light font-semibold text-jade'
@@ -154,7 +154,7 @@ onMounted(() => {
           >
             <AppIcon :name="item.icon" class="h-[18px] w-[18px] shrink-0" />
             <span class="flex-1">{{ item.label }}</span>
-            <AppIcon name="chevronRight" class="h-3.5 w-3.5 opacity-45" />
+            <AppIcon name="chevronRight" class="h-3.5 w-3.5 text-ink-soft" />
           </RouterLink>
         </div>
       </nav>
@@ -180,9 +180,9 @@ onMounted(() => {
           </button>
 
           <div class="shrink-0">
-            <p class="hidden text-xs text-ink-soft sm:block">
+            <p class="hidden text-sm text-ink-soft sm:block">
               {{ pageSection }}
-              <span class="mx-1.5 text-ink/25">/</span>
+              <span class="mx-1.5 text-ink-soft">/</span>
               <span class="font-semibold text-ink">{{ pageTitle }}</span>
             </p>
             <p class="font-display text-lg font-bold sm:hidden">{{ pageTitle }}</p>
@@ -206,7 +206,7 @@ onMounted(() => {
       >
         <div
           v-if="loadError"
-          class="mb-5 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3.5 text-xs text-red-700 sm:flex-row sm:items-center sm:justify-between"
+          class="mb-5 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3.5 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between"
         >
           <span class="flex items-center gap-2">
             <AppIcon name="alert" class="h-4 w-4 shrink-0" />
@@ -239,7 +239,7 @@ onMounted(() => {
 
       <footer
         v-if="!isDashboard && !isHome"
-        class="mt-auto border-t border-ink/10 px-4 py-5 text-xs text-ink-soft/75 sm:px-6 lg:px-8"
+        class="mt-auto border-t border-ink/10 px-4 py-5 text-xs text-ink-soft sm:px-6 lg:px-8"
       >
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 YunZhai · 一方云斋，尽藏万象模型</p>
@@ -258,7 +258,7 @@ onMounted(() => {
     >
       <div
         v-if="toastMessage"
-        class="fixed bottom-6 left-1/2 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2.5 rounded-full border border-white/10 bg-elevated px-5 py-3 text-xs font-medium text-white shadow-2xl"
+        class="fixed bottom-6 left-1/2 z-[70] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2.5 rounded-full border border-white/10 bg-elevated px-5 py-3 text-sm font-medium text-white shadow-2xl"
         role="status"
         aria-live="polite"
       >
