@@ -39,6 +39,7 @@ const MAX_README_BYTES = 2 * 1024 * 1024
 const MAX_CONFIG_BYTES = 512 * 1024
 const MAX_FILE_PREVIEW_BYTES = 2 * 1024 * 1024
 const DELETE_WAIT_SECONDS = 5
+const INSTALL_COMMAND = 'pip install -U yunzhai'
 
 type FilePreviewKind = 'markdown' | 'json' | 'text' | 'image' | 'pdf' | 'binary'
 
@@ -487,6 +488,10 @@ function copyS3Path() {
   )
 }
 
+function copyInstallCommand() {
+  void copy(INSTALL_COMMAND, 'install-command', '安装命令已复制')
+}
+
 function copyDownloadCommand() {
   if (!downloadCommandReady.value) return
   void copy(downloadCommand.value, 'download-command', '下载命令已复制')
@@ -635,6 +640,61 @@ onBeforeUnmount(() => {
             <AppIcon name="alert" class="h-3.5 w-3.5" />
             删除模型
           </button>
+        </div>
+      </div>
+
+      <div
+        v-if="details"
+        class="border-t border-ink/8 px-5 py-4 sm:px-6 sm:py-5"
+      >
+        <div class="min-w-0">
+          <div
+            class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-jade"
+          >
+            <AppIcon name="terminal" class="h-3.5 w-3.5" />
+            使用模型
+          </div>
+        </div>
+
+        <div class="mt-4 space-y-2">
+          <div
+            class="flex flex-col gap-2 rounded-xl border border-ink/8 bg-black/[0.04] p-3 sm:grid sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:items-center sm:gap-3"
+          >
+            <span class="text-xs font-bold text-ink-soft">安装 CLI</span>
+            <code class="min-w-0 whitespace-pre-wrap break-all font-mono text-sm leading-6 text-ink-soft">{{ INSTALL_COMMAND }}</code>
+            <button
+              type="button"
+              class="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-lg border border-ink/10 bg-surface px-2.5 py-1.5 text-sm font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink sm:self-center"
+              aria-label="复制安装命令"
+              @click="copyInstallCommand"
+            >
+              <AppIcon
+                :name="copiedTarget === 'install-command' ? 'check' : 'copy'"
+                class="h-3.5 w-3.5"
+              />
+              {{ copiedTarget === 'install-command' ? '已复制' : '复制' }}
+            </button>
+          </div>
+
+          <div
+            class="flex flex-col gap-2 rounded-xl border border-ink/8 bg-black/[0.04] p-3 sm:grid sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:items-center sm:gap-3"
+          >
+            <span class="text-xs font-bold text-ink-soft">下载模型</span>
+            <code class="min-w-0 whitespace-pre-wrap break-all font-mono text-sm leading-6 text-ink-soft">{{ downloadCommand }}</code>
+            <button
+              type="button"
+              class="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-lg border border-ink/10 bg-surface px-2.5 py-1.5 text-sm font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-45 sm:self-center"
+              :disabled="!downloadCommandReady"
+              aria-label="复制下载命令"
+              @click="copyDownloadCommand"
+            >
+              <AppIcon
+                :name="copiedTarget === 'download-command' ? 'check' : 'copy'"
+                class="h-3.5 w-3.5"
+              />
+              {{ copiedTarget === 'download-command' ? '已复制' : '复制' }}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -895,38 +955,6 @@ onBeforeUnmount(() => {
       </main>
 
       <aside class="space-y-5 xl:sticky xl:top-[92px]">
-        <section
-          class="overflow-hidden rounded-[22px] border border-ink/10 bg-surface p-5 shadow-[0_16px_45px_-34px_rgba(0,0,0,0.55)]"
-        >
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div
-                class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-jade"
-              >
-                <AppIcon name="terminal" class="h-3.5 w-3.5" />
-                使用模型
-              </div>
-              <h2 class="mt-1.5 break-all font-mono text-sm font-bold text-ink">
-                {{ repoId }}
-              </h2>
-            </div>
-            <button
-              type="button"
-              class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-black/[0.03] px-2.5 py-1.5 text-sm font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
-              :disabled="!downloadCommandReady"
-              @click="copyDownloadCommand"
-            >
-              <AppIcon
-                :name="copiedTarget === 'download-command' ? 'check' : 'copy'"
-                class="h-3.5 w-3.5"
-              />
-              {{ copiedTarget === 'download-command' ? '已复制' : '复制' }}
-            </button>
-          </div>
-
-          <pre class="mt-4 overflow-x-auto rounded-xl border border-ink/8 bg-black/[0.04] p-3.5 text-left font-mono text-sm leading-6 text-ink-soft"><code class="block whitespace-pre-wrap break-all text-left">{{ downloadCommand }}</code></pre>
-        </section>
-
         <section class="rounded-[22px] border border-ink/10 bg-surface p-5">
           <div class="flex items-center justify-between gap-3">
             <div>

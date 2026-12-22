@@ -2,10 +2,16 @@
 import { RouterLink } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
+import SocialLinks from '@/components/SocialLinks.vue'
 </script>
 
 <template>
   <div class="relative h-full w-full overflow-hidden bg-black">
+    <SocialLinks
+      tone="inverse"
+      class="absolute right-4 top-4 z-20 sm:right-6 sm:top-6 lg:right-8 lg:top-8"
+    />
+
     <div class="home-scene absolute inset-0">
       <img
         src="/封面.png"
@@ -40,7 +46,7 @@ import AppIcon from '@/components/AppIcon.vue'
         <p
           class="home-reveal home-delay-2 mt-5 max-w-xl text-base leading-7 text-white/85 sm:text-lg"
         >
-          面向本地运行的开源模型藏馆，发现、管理并运行来自各方的万千模型。
+          面向本地运行的开源模型藏馆，发现并管理来自各方的万千模型。
         </p>
 
         <div class="home-reveal home-delay-3 mt-7 flex flex-wrap items-center gap-2.5">

@@ -6,6 +6,7 @@ import { useToast } from '@/composables/useToast'
 import { useYunzhai } from '@/composables/useYunzhai'
 
 import AppIcon from './AppIcon.vue'
+import SocialLinks from './SocialLinks.vue'
 
 interface NavItem {
   label: string
@@ -188,6 +189,7 @@ onMounted(() => {
             <p class="font-display text-lg font-bold sm:hidden">{{ pageTitle }}</p>
           </div>
 
+          <SocialLinks class="ml-auto" />
         </div>
       </header>
 
@@ -243,7 +245,7 @@ onMounted(() => {
       >
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 YunZhai · 一方云斋，尽藏万象模型</p>
-          <p>面向本地运行的开源模型藏馆，发现、管理并运行来自各方的万千模型</p>
+          <p>面向本地运行的开源模型藏馆，发现并管理来自各方的万千模型</p>
         </div>
       </footer>
     </div>
