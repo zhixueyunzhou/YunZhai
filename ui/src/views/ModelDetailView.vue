@@ -517,7 +517,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="space-y-5">
     <section
-      class="overflow-hidden rounded-[22px] border border-ink/10 bg-white shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)]"
+      class="overflow-hidden rounded-[22px] border border-ink/10 bg-surface shadow-[0_16px_45px_-34px_rgba(0,0,0,0.55)]"
     >
       <div class="flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-start lg:justify-between">
         <div class="min-w-0">
@@ -531,7 +531,7 @@ onBeforeUnmount(() => {
 
           <div v-if="details" class="mt-3 flex min-w-0 items-start gap-3">
             <span
-              class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-[#d7e4db] bg-[#e8f0eb] font-display text-lg font-bold text-jade"
+              class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-jade/20 bg-jade-light font-display text-lg font-bold text-jade"
             >
               {{ monogram(details.name) }}
             </span>
@@ -554,22 +554,22 @@ onBeforeUnmount(() => {
                 </span>
                 <span
                   v-if="parameterSizeLabel"
-                  class="rounded-full bg-ink px-2.5 py-1 font-mono text-[10px] font-bold text-white"
+                  class="rounded-full bg-elevated px-2.5 py-1 font-mono text-[10px] font-bold text-white"
                 >
                   {{ parameterSizeLabel }}
                 </span>
                 <span
-                  class="rounded-full border border-ink/8 bg-[#fafaf7] px-2.5 py-1 text-[10px] font-medium text-ink-soft"
+                  class="rounded-full border border-ink/8 bg-black/[0.04] px-2.5 py-1 text-[10px] font-medium text-ink-soft"
                 >
                   {{ details.file_count }} 个文件
                 </span>
                 <span
-                  class="rounded-full border border-ink/8 bg-[#fafaf7] px-2.5 py-1 text-[10px] font-medium text-ink-soft"
+                  class="rounded-full border border-ink/8 bg-black/[0.04] px-2.5 py-1 text-[10px] font-medium text-ink-soft"
                 >
                   {{ formatBytes(details.size_bytes) }}
                 </span>
                 <span
-                  class="rounded-full border border-ink/8 bg-[#fafaf7] px-2.5 py-1 text-[10px] font-medium text-ink-soft"
+                  class="rounded-full border border-ink/8 bg-black/[0.04] px-2.5 py-1 text-[10px] font-medium text-ink-soft"
                 >
                   更新于 {{ formatTime(details.updated_at) }}
                 </span>
@@ -581,7 +581,7 @@ onBeforeUnmount(() => {
                 <span
                   v-for="tag in detailTags"
                   :key="tag"
-                  class="max-w-full truncate rounded-md border border-ink/8 bg-[#f6f7f3] px-2 py-1 text-[10px] font-medium text-ink-soft"
+                  class="max-w-full truncate rounded-md border border-ink/8 bg-black/[0.04] px-2 py-1 text-[10px] font-medium text-ink-soft"
                   :title="tag"
                 >
                   {{ tag }}
@@ -598,7 +598,7 @@ onBeforeUnmount(() => {
         <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-xl bg-ink px-3 py-2 text-[11px] font-semibold text-white shadow-soft transition hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex items-center gap-2 rounded-xl bg-elevated px-3 py-2 text-[11px] font-semibold text-white shadow-soft transition hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="!details"
             @click="copyRepoId"
           >
@@ -610,7 +610,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-3 py-2 text-[11px] font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:opacity-50"
+            class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-surface px-3 py-2 text-[11px] font-semibold text-ink transition hover:border-ink/20 hover:bg-black/[0.03] disabled:opacity-50"
             :disabled="!details"
             @click="startRename"
           >
@@ -619,7 +619,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-3 py-2 text-[11px] font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:opacity-50"
+            class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-surface px-3 py-2 text-[11px] font-semibold text-ink transition hover:border-ink/20 hover:bg-black/[0.03] disabled:opacity-50"
             :disabled="loading"
             @click="loadModel"
           >
@@ -628,7 +628,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            class="inline-flex items-center gap-2 rounded-xl border border-[#d9aaa0] bg-[#fff8f6] px-3 py-2 text-[11px] font-semibold text-[#a84e3a] transition hover:border-[#c98578] hover:bg-[#fff1ed] disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-semibold text-red-700 transition hover:border-red-300 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="!details"
             @click="openDeleteDialog"
           >
@@ -680,7 +680,7 @@ onBeforeUnmount(() => {
 
     <section
       v-if="editingRepoId && details"
-      class="rounded-[22px] border border-jade/20 bg-white p-5 shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)]"
+      class="rounded-[22px] border border-jade/20 bg-surface p-5 shadow-[0_16px_45px_-34px_rgba(0,0,0,0.55)]"
     >
       <form class="flex flex-col gap-4" @submit.prevent="saveRename">
         <div>
@@ -699,12 +699,12 @@ onBeforeUnmount(() => {
             type="text"
             autocomplete="off"
             placeholder="Qwen/Qwen3.5-0.8B"
-            class="h-11 min-w-0 flex-1 rounded-xl border border-ink/12 bg-[#fbfbf8] px-3.5 font-mono text-xs text-ink outline-none transition focus:border-jade/45 focus:ring-4 focus:ring-jade/10"
+            class="h-11 min-w-0 flex-1 rounded-xl border border-ink/12 bg-black/[0.03] px-3.5 font-mono text-xs text-ink outline-none transition focus:border-jade/45 focus:ring-4 focus:ring-jade/10"
           />
           <div class="flex items-center gap-2">
             <button
               type="button"
-              class="h-11 rounded-xl border border-ink/10 bg-white px-4 text-xs font-semibold text-ink transition hover:border-ink/20"
+              class="h-11 rounded-xl border border-ink/10 bg-surface px-4 text-xs font-semibold text-ink transition hover:border-ink/20"
               :disabled="renameLoading"
               @click="cancelRename"
             >
@@ -712,7 +712,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="submit"
-              class="h-11 rounded-xl bg-ink px-4 text-xs font-semibold text-white transition hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-50"
+              class="h-11 rounded-xl bg-elevated px-4 text-xs font-semibold text-white transition hover:bg-jade-dark disabled:cursor-not-allowed disabled:opacity-50"
               :disabled="renameLoading || !repoIdDraft.trim()"
             >
               {{ renameLoading ? '保存中...' : '保存修改' }}
@@ -722,7 +722,7 @@ onBeforeUnmount(() => {
 
         <p
           v-if="renameError"
-          class="rounded-xl border border-[#d9aaa0] bg-[#fff8f6] px-3.5 py-2.5 text-[11px] text-[#8f3d2e]"
+          class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[11px] text-red-700"
         >
           {{ renameError }}
         </p>
@@ -731,7 +731,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="loadError"
-      class="flex flex-col gap-3 rounded-2xl border border-[#d9aaa0] bg-[#fff8f6] px-4 py-3.5 text-xs text-[#8f3d2e] sm:flex-row sm:items-center sm:justify-between"
+      class="flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3.5 text-xs text-red-700 sm:flex-row sm:items-center sm:justify-between"
     >
       <span class="flex items-center gap-2">
         <AppIcon name="alert" class="h-4 w-4 shrink-0" />
@@ -739,7 +739,7 @@ onBeforeUnmount(() => {
       </span>
       <RouterLink
         :to="{ name: 'models' }"
-        class="self-start rounded-lg border border-[#d9aaa0] bg-white px-3 py-1.5 font-semibold sm:self-auto"
+        class="self-start rounded-lg border border-red-200 bg-surface px-3 py-1.5 font-semibold sm:self-auto"
       >
         返回模型列表
       </RouterLink>
@@ -747,7 +747,7 @@ onBeforeUnmount(() => {
 
     <section
       v-else-if="loading"
-      class="flex items-center justify-center gap-2 rounded-[22px] border border-ink/10 bg-white px-6 py-20 text-xs text-ink-soft"
+      class="flex items-center justify-center gap-2 rounded-[22px] border border-ink/10 bg-surface px-6 py-20 text-xs text-ink-soft"
     >
       <span class="h-2 w-2 animate-pulse-soft rounded-full bg-jade" />
       正在读取模型信息...
@@ -760,7 +760,7 @@ onBeforeUnmount(() => {
       <main class="min-w-0 space-y-5">
         <section
           v-if="activeTab === 'model-card'"
-          class="overflow-hidden rounded-[22px] border border-ink/10 bg-white shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)]"
+          class="overflow-hidden rounded-[22px] border border-ink/10 bg-surface shadow-[0_16px_45px_-34px_rgba(0,0,0,0.55)]"
         >
           <header class="flex items-center justify-between gap-4 border-b border-ink/10 px-5 py-4 sm:px-6">
             <div class="flex min-w-0 items-center gap-3">
@@ -788,7 +788,7 @@ onBeforeUnmount(() => {
 
           <div v-else-if="readmeError" class="px-5 py-8 sm:px-7">
             <div
-              class="flex items-start gap-3 rounded-2xl border border-[#e3c9a2] bg-[#fffaf1] px-4 py-4 text-xs text-[#7d5b21]"
+              class="flex items-start gap-3 rounded-2xl border border-black/10 bg-black/[0.04] px-4 py-4 text-xs text-black/70"
             >
               <AppIcon name="alert" class="mt-0.5 h-4 w-4 shrink-0" />
               <div>
@@ -819,7 +819,7 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section v-else class="overflow-hidden rounded-[22px] border border-ink/10 bg-white">
+        <section v-else class="overflow-hidden rounded-[22px] border border-ink/10 bg-surface">
           <div class="flex flex-col gap-3 border-b border-ink/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <div>
               <h2 class="font-display text-xl font-bold tracking-[-0.02em]">文件和版本</h2>
@@ -827,7 +827,7 @@ onBeforeUnmount(() => {
             </div>
             <button
               type="button"
-              class="inline-flex items-center gap-2 self-start rounded-lg border border-ink/10 bg-[#fbfbf8] px-3 py-2 font-mono text-[10px] text-ink-soft transition hover:border-ink/20 hover:text-ink sm:self-auto"
+              class="inline-flex items-center gap-2 self-start rounded-lg border border-ink/10 bg-black/[0.03] px-3 py-2 font-mono text-[10px] text-ink-soft transition hover:border-ink/20 hover:text-ink sm:self-auto"
               :title="`s3://${details.bucket}/${details.prefix}/`"
               @click="copyS3Path"
             >
@@ -841,7 +841,7 @@ onBeforeUnmount(() => {
 
           <div class="overflow-hidden">
             <div
-              class="hidden grid-cols-[minmax(0,1fr)_110px_170px_24px] gap-3 border-b border-ink/8 bg-[#fbfbf8] px-5 py-2.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-soft/70 sm:grid sm:px-6"
+              class="hidden grid-cols-[minmax(0,1fr)_110px_170px_24px] gap-3 border-b border-ink/8 bg-black/[0.03] px-5 py-2.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-soft/70 sm:grid sm:px-6"
             >
               <span>文件相对路径</span>
               <span>大小</span>
@@ -854,7 +854,7 @@ onBeforeUnmount(() => {
                 v-for="file in details.files"
                 :key="file.relative_path"
                 type="button"
-                class="group grid w-full grid-cols-[minmax(0,1fr)_auto_24px] items-center gap-3 px-5 py-3.5 text-left transition hover:bg-[#fbfbf8] sm:grid-cols-[minmax(0,1fr)_110px_170px_24px] sm:px-6"
+                class="group grid w-full grid-cols-[minmax(0,1fr)_auto_24px] items-center gap-3 px-5 py-3.5 text-left transition hover:bg-black/[0.03] sm:grid-cols-[minmax(0,1fr)_110px_170px_24px] sm:px-6"
                 :title="`以只读方式打开 ${file.relative_path}`"
                 @click="openFilePreview(file)"
               >
@@ -896,7 +896,7 @@ onBeforeUnmount(() => {
 
       <aside class="space-y-5 xl:sticky xl:top-[92px]">
         <section
-          class="overflow-hidden rounded-[22px] border border-ink/10 bg-white p-5 shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)]"
+          class="overflow-hidden rounded-[22px] border border-ink/10 bg-surface p-5 shadow-[0_16px_45px_-34px_rgba(0,0,0,0.55)]"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
@@ -912,7 +912,7 @@ onBeforeUnmount(() => {
             </div>
             <button
               type="button"
-              class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-[#fbfbf8] px-2.5 py-1.5 text-[10px] font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+              class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-ink/10 bg-black/[0.03] px-2.5 py-1.5 text-[10px] font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
               :disabled="!downloadCommandReady"
               @click="copyDownloadCommand"
             >
@@ -924,10 +924,10 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
-          <pre class="mt-4 overflow-x-auto rounded-xl border border-ink/8 bg-[#f6f6f1] p-3.5 text-left font-mono text-[10px] leading-5 text-ink-soft"><code class="block whitespace-pre-wrap break-all text-left">{{ downloadCommand }}</code></pre>
+          <pre class="mt-4 overflow-x-auto rounded-xl border border-ink/8 bg-black/[0.04] p-3.5 text-left font-mono text-[10px] leading-5 text-ink-soft"><code class="block whitespace-pre-wrap break-all text-left">{{ downloadCommand }}</code></pre>
         </section>
 
-        <section class="rounded-[22px] border border-ink/10 bg-white p-5">
+        <section class="rounded-[22px] border border-ink/10 bg-surface p-5">
           <div class="flex items-center justify-between gap-3">
             <div>
               <h2 class="font-display text-lg font-bold tracking-[-0.02em]">模型信息</h2>
@@ -963,14 +963,14 @@ onBeforeUnmount(() => {
             </p>
           </div>
 
-          <p v-if="details.error" class="mt-3 rounded-xl bg-[#fff8f6] px-3 py-2 text-[10px] text-[#a84e3a]">
+          <p v-if="details.error" class="mt-3 rounded-xl bg-red-50 px-3 py-2 text-[10px] text-red-700">
             {{ details.error }}
           </p>
         </section>
 
         <section
           v-if="modelCardMetadata.length"
-          class="rounded-[22px] border border-ink/10 bg-white p-5"
+          class="rounded-[22px] border border-ink/10 bg-surface p-5"
         >
           <div>
             <h2 class="font-display text-lg font-bold tracking-[-0.02em]">模型卡片元信息</h2>
@@ -1005,14 +1005,14 @@ onBeforeUnmount(() => {
       >
         <div
           v-if="previewFile"
-          class="fixed inset-0 z-[75] flex items-center justify-center overflow-y-auto bg-ink/45 p-4 backdrop-blur-sm"
+          class="fixed inset-0 z-[75] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="file-preview-title"
           @click.self="closeFilePreview"
         >
           <section
-            class="my-auto flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-[24px] border border-white/20 bg-white shadow-2xl"
+            class="my-auto flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-[24px] border border-black/15 bg-surface shadow-2xl"
           >
             <header
               class="flex shrink-0 items-start justify-between gap-4 border-b border-ink/10 px-5 py-4 sm:px-6"
@@ -1043,8 +1043,8 @@ onBeforeUnmount(() => {
               </button>
             </header>
 
-            <div class="min-h-0 flex-1 overflow-auto bg-[#fbfbf8] p-5 sm:p-6">
-              <div v-if="previewLoading" class="space-y-3 rounded-xl border border-ink/10 bg-white p-5">
+            <div class="min-h-0 flex-1 overflow-auto bg-black/[0.03] p-5 sm:p-6">
+              <div v-if="previewLoading" class="space-y-3 rounded-xl border border-ink/10 bg-surface p-5">
                 <div class="h-4 w-2/5 animate-pulse rounded bg-ink/5" />
                 <div class="h-3 w-full animate-pulse rounded bg-ink/5" />
                 <div class="h-3 w-11/12 animate-pulse rounded bg-ink/5" />
@@ -1053,7 +1053,7 @@ onBeforeUnmount(() => {
 
               <div
                 v-else-if="previewError"
-                class="flex items-start gap-3 rounded-xl border border-[#d9aaa0] bg-[#fff8f6] px-4 py-4 text-xs text-[#8f3d2e]"
+                class="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-xs text-red-700"
               >
                 <AppIcon name="alert" class="mt-0.5 h-4 w-4 shrink-0" />
                 <p class="leading-5">{{ previewError }}</p>
@@ -1061,7 +1061,7 @@ onBeforeUnmount(() => {
 
               <div
                 v-else-if="previewKind === 'image' && details"
-                class="flex min-h-[300px] items-center justify-center rounded-xl border border-ink/10 bg-white p-4"
+                class="flex min-h-[300px] items-center justify-center rounded-xl border border-ink/10 bg-surface p-4"
               >
                 <img
                   :src="modelFileUrl(details.id, previewFile.relative_path)"
@@ -1074,24 +1074,24 @@ onBeforeUnmount(() => {
                 v-else-if="previewKind === 'pdf' && details"
                 :src="modelFileUrl(details.id, previewFile.relative_path)"
                 :title="previewFile.relative_path"
-                class="h-[72vh] min-h-[480px] w-full rounded-xl border border-ink/10 bg-white"
+                class="h-[72vh] min-h-[480px] w-full rounded-xl border border-ink/10 bg-surface"
               />
 
               <div
                 v-else-if="previewKind === 'markdown' && details"
-                class="rounded-xl border border-ink/10 bg-white px-5 py-6 sm:px-7"
+                class="rounded-xl border border-ink/10 bg-surface px-5 py-6 sm:px-7"
               >
                 <MarkdownReader :source="previewText" :model-id="details.id" />
               </div>
 
               <pre
                 v-else-if="previewKind === 'json' || previewKind === 'text'"
-                class="min-h-[240px] overflow-auto rounded-xl border border-ink/10 bg-white p-4 text-left font-mono text-[11px] leading-6 text-ink"
+                class="min-h-[240px] overflow-auto rounded-xl border border-ink/10 bg-surface p-4 text-left font-mono text-[11px] leading-6 text-ink"
               ><code class="block whitespace-pre-wrap break-words text-left">{{ previewText }}</code></pre>
 
               <div
                 v-else
-                class="flex flex-col items-center rounded-xl border border-ink/10 bg-white px-6 py-14 text-center"
+                class="flex flex-col items-center rounded-xl border border-ink/10 bg-surface px-6 py-14 text-center"
               >
                 <span class="grid h-12 w-12 place-items-center rounded-2xl bg-paper text-ink-soft">
                   <AppIcon name="folder" class="h-5 w-5" />
@@ -1120,16 +1120,16 @@ onBeforeUnmount(() => {
       >
         <div
           v-if="deleteDialogOpen && details"
-          class="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-ink/45 p-4 backdrop-blur-sm"
+          class="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-model-title"
           @click.self="closeDeleteDialog"
         >
-          <section class="my-auto w-full max-w-lg rounded-[24px] border border-white/20 bg-white p-5 shadow-2xl sm:p-6">
+          <section class="my-auto w-full max-w-lg rounded-[24px] border border-black/15 bg-surface p-5 shadow-2xl sm:p-6">
             <div class="flex items-start justify-between gap-4">
               <div class="flex min-w-0 items-center gap-3">
-                <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#f5e3df] text-[#a84e3a]">
+                <span class="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-red-50 text-red-700">
                   <AppIcon name="alert" class="h-5 w-5" />
                 </span>
                 <div class="min-w-0">
@@ -1150,8 +1150,8 @@ onBeforeUnmount(() => {
               </button>
             </div>
 
-            <div class="mt-5 rounded-2xl border border-[#e5c5bd] bg-[#fff8f6] p-4">
-              <p class="text-xs font-semibold text-[#8f3d2e]">
+            <div class="mt-5 rounded-2xl border border-red-200 bg-red-50 p-4">
+              <p class="text-xs font-semibold text-red-700">
                 将永久删除这个模型及其 RustFS 文件
               </p>
               <p class="mt-2 break-all font-mono text-[11px] font-semibold text-ink">
@@ -1178,7 +1178,7 @@ onBeforeUnmount(() => {
                 class="grid h-9 min-w-9 place-items-center rounded-full px-2 font-mono text-[11px] font-bold"
                 :class="
                   deleteCountdown > 0
-                    ? 'bg-[#f2eddc] text-[#80652a]'
+                    ? 'bg-black/[0.05] text-black/70'
                     : 'bg-jade-light text-jade'
                 "
               >
@@ -1202,7 +1202,7 @@ onBeforeUnmount(() => {
                 spellcheck="false"
                 :placeholder="repoId"
                 :disabled="deleting"
-                class="mt-3 h-11 w-full rounded-xl border border-ink/12 bg-[#fbfbf8] px-3.5 font-mono text-xs text-ink outline-none transition placeholder:text-ink-soft/45 focus:border-[#c98578] focus:ring-4 focus:ring-[#c8563e]/10 disabled:opacity-60"
+                class="mt-3 h-11 w-full rounded-xl border border-ink/12 bg-black/[0.03] px-3.5 font-mono text-xs text-ink outline-none transition placeholder:text-ink-soft/45 focus:border-red-300/40 focus:ring-4 focus:ring-red-300/10 disabled:opacity-60"
               />
               <p
                 class="mt-2 text-[10px]"
@@ -1214,7 +1214,7 @@ onBeforeUnmount(() => {
 
             <p
               v-if="deleteError"
-              class="mt-4 rounded-xl border border-[#d9aaa0] bg-[#fff8f6] px-3.5 py-2.5 text-[11px] text-[#8f3d2e]"
+              class="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[11px] text-red-700"
             >
               {{ deleteError }}
             </p>
@@ -1222,7 +1222,7 @@ onBeforeUnmount(() => {
             <div class="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
               <button
                 type="button"
-                class="h-11 rounded-xl border border-ink/10 bg-white px-4 text-xs font-semibold text-ink transition hover:border-ink/20 disabled:opacity-50"
+                class="h-11 rounded-xl border border-ink/10 bg-surface px-4 text-xs font-semibold text-ink transition hover:border-ink/20 disabled:opacity-50"
                 :disabled="deleting"
                 @click="closeDeleteDialog"
               >
@@ -1230,7 +1230,7 @@ onBeforeUnmount(() => {
               </button>
               <button
                 type="button"
-                class="h-11 rounded-xl bg-seal px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#a83f2c] disabled:cursor-not-allowed disabled:opacity-45"
+                class="h-11 rounded-xl bg-red-600 px-4 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-45"
                 :disabled="!canConfirmDelete"
                 @click="confirmDelete"
               >

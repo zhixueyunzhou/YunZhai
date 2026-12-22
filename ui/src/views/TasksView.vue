@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
@@ -6,13 +7,15 @@ import TaskCards from '@/components/TaskCards.vue'
 import { useYunzhai } from '@/composables/useYunzhai'
 
 const { models, loading, readyCount, uploadingCount, failedCount, refreshAll } = useYunzhai()
+const MAX_VISIBLE_TASKS = 15
+const displayedModels = computed(() => models.value.slice(0, MAX_VISIBLE_TASKS))
 </script>
 
 <template>
   <div class="space-y-5">
     <section class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <p class="text-[11px] font-medium text-ink-soft">CLI 上传 · 写入状态</p>
+        <p class="text-[11px] font-semibold text-jade">CLI 上传 · 写入状态</p>
         <h1 class="mt-2 font-display text-3xl font-bold tracking-[-0.03em] text-ink sm:text-[34px]">
           上传任务
         </h1>
@@ -22,7 +25,7 @@ const { models, loading, readyCount, uploadingCount, failedCount, refreshAll } =
       <div class="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
-          class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-4 py-2.5 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:opacity-50"
+          class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-surface px-4 py-2.5 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-black/[0.03] disabled:opacity-50"
           :disabled="loading"
           @click="refreshAll(true)"
         >
@@ -31,7 +34,7 @@ const { models, loading, readyCount, uploadingCount, failedCount, refreshAll } =
         </button>
         <RouterLink
           :to="{ name: 'upload' }"
-          class="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark"
+          class="inline-flex items-center gap-2 rounded-xl bg-elevated px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark"
         >
           <AppIcon name="upload" class="h-4 w-4" />
           上传模型
@@ -40,46 +43,50 @@ const { models, loading, readyCount, uploadingCount, failedCount, refreshAll } =
     </section>
 
     <section class="grid gap-4 sm:grid-cols-3">
-      <article class="rounded-[20px] border border-ink/10 bg-white p-5">
+      <article class="rounded-[20px] border border-ink/10 bg-surface p-5">
         <p class="text-xs font-medium text-ink-soft">进行中</p>
-        <p class="mt-3 font-display text-3xl font-bold text-ink">{{ uploadingCount }}</p>
+        <p class="mt-3 font-display text-3xl font-bold text-ochre">{{ uploadingCount }}</p>
       </article>
-      <article class="rounded-[20px] border border-ink/10 bg-white p-5">
+      <article class="rounded-[20px] border border-ink/10 bg-surface p-5">
         <p class="text-xs font-medium text-ink-soft">已完成</p>
         <p class="mt-3 font-display text-3xl font-bold text-jade">{{ readyCount }}</p>
       </article>
-      <article class="rounded-[20px] border border-ink/10 bg-white p-5">
+      <article class="rounded-[20px] border border-ink/10 bg-surface p-5">
         <p class="text-xs font-medium text-ink-soft">失败</p>
         <p class="mt-3 font-display text-3xl font-bold text-seal">{{ failedCount }}</p>
       </article>
     </section>
 
     <section
-      class="rounded-[22px] border border-ink/10 bg-white p-5 shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)] sm:p-6"
+      class="rounded-[22px] border border-ink/10 bg-surface p-5 shadow-[0_16px_45px_-34px_rgba(0,0,0,0.55)] sm:p-6"
     >
       <div class="flex items-start justify-between gap-4">
         <div>
           <h2 class="font-display text-xl font-bold tracking-[-0.02em]">任务记录</h2>
-          <p class="mt-1 text-xs text-ink-soft">每个模型的上传结果以任务卡片展示</p>
+          <p class="mt-1 text-xs text-ink-soft">最多展示最近 {{ MAX_VISIBLE_TASKS }} 条上传结果</p>
         </div>
         <span class="rounded-full bg-paper px-2.5 py-1 text-[10px] font-semibold text-ink-soft">
-          {{ models.length }} 条
+          {{
+            models.length > MAX_VISIBLE_TASKS
+              ? `显示 ${MAX_VISIBLE_TASKS} / 共 ${models.length} 条`
+              : `${models.length} 条`
+          }}
         </span>
       </div>
 
-      <div v-if="models.length" class="mt-5">
-        <TaskCards :items="models" />
+      <div v-if="displayedModels.length" class="mt-5">
+        <TaskCards :items="displayedModels" />
       </div>
 
-      <div v-else class="mt-5 rounded-2xl border border-dashed border-ink/15 bg-[#fbfbf8] px-5 py-12 text-center">
-        <span class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white text-ink-soft">
+      <div v-else class="mt-5 rounded-2xl border border-dashed border-ink/15 bg-black/[0.03] px-5 py-12 text-center">
+        <span class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-surface text-ink-soft">
           <AppIcon name="upload" class="h-5 w-5" />
         </span>
         <h3 class="mt-4 font-display text-lg font-bold">还没有上传任务</h3>
         <p class="mt-1.5 text-xs text-ink-soft">在终端运行 yunzhai upload 后，任务会显示在这里。</p>
         <RouterLink
           :to="{ name: 'upload' }"
-          class="mt-4 inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[11px] font-semibold text-white"
+          class="mt-4 inline-flex items-center gap-2 rounded-lg bg-elevated px-4 py-2 text-[11px] font-semibold text-white"
         >
           <AppIcon name="upload" class="h-3.5 w-3.5" />
           上传模型

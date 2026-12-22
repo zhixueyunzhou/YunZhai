@@ -79,13 +79,13 @@ export function statusLabel(status: ModelStatus): string {
 
 export function statusClass(status: ModelStatus): string {
   if (status === 'ready') return 'bg-jade-light text-jade'
-  if (status === 'failed') return 'bg-[#f5e3df] text-[#a84e3a]'
-  return 'bg-[#f2eddc] text-[#80652a]'
+  if (status === 'failed') return 'bg-seal/10 text-seal'
+  return 'bg-gold/15 text-ochre'
 }
 
 export function statusDotClass(status: ModelStatus): string {
-  if (status === 'ready') return 'bg-[#3c9a76]'
-  if (status === 'failed') return 'bg-[#c8563e]'
-  return 'bg-[#b89a3d]'
+  if (status === 'ready') return 'bg-jade'
+  if (status === 'failed') return 'bg-seal'
+  return 'bg-gold'
 }
 

@@ -79,7 +79,7 @@ function tagLabel(tag: string): string {
     <div
       v-for="index in 6"
       :key="index"
-      class="min-h-[172px] animate-pulse rounded-2xl border border-ink/8 bg-white p-4"
+      class="min-h-[172px] animate-pulse rounded-2xl border border-ink/8 bg-surface p-4"
     >
       <div class="flex items-start gap-3">
         <span class="h-10 w-10 shrink-0 rounded-xl bg-ink/5" />
@@ -101,12 +101,12 @@ function tagLabel(tag: string): string {
       v-for="model in items"
       :key="model.id"
       :to="{ name: 'model-detail', params: { modelId: model.id } }"
-      class="group flex h-full min-h-[172px] min-w-0 flex-col rounded-2xl border border-ink/10 bg-white p-4 transition duration-200 hover:border-jade/35 hover:shadow-[0_18px_38px_-32px_rgba(23,35,29,0.35)]"
+      class="group flex h-full min-h-[172px] min-w-0 flex-col rounded-2xl border border-ink/10 bg-surface p-4 transition duration-200 hover:border-jade/35 hover:shadow-[0_18px_38px_-32px_rgba(0,0,0,0.55)]"
       :aria-label="`打开模型 ${model.name}`"
     >
       <div class="flex min-w-0 items-start gap-3.5">
         <span
-          class="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#d7e4db] bg-[#e8f0eb] font-display text-base font-bold text-jade transition group-hover:scale-105"
+          class="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-jade/20 bg-jade-light font-display text-base font-bold text-jade transition group-hover:scale-105"
         >
           {{ monogram(model.name) }}
         </span>
@@ -125,7 +125,7 @@ function tagLabel(tag: string): string {
             <div class="flex shrink-0 items-center gap-1.5">
               <span
                 v-if="parameterLabel(model)"
-                class="rounded-md bg-ink px-2 py-1 font-mono text-[10px] font-bold text-white"
+                class="rounded-md bg-elevated px-2 py-1 font-mono text-[10px] font-bold text-white"
               >
                 {{ parameterLabel(model) }}
               </span>
@@ -142,7 +142,7 @@ function tagLabel(tag: string): string {
 
           <p
             v-if="model.status === 'failed' && model.error"
-            class="mt-2 line-clamp-2 text-[10px] leading-4 text-[#a84e3a]"
+            class="mt-2 line-clamp-2 text-[10px] leading-4 text-red-700"
           >
             {{ model.error }}
           </p>
@@ -160,7 +160,7 @@ function tagLabel(tag: string): string {
         <span
           v-for="tag in modelTags(model).slice(0, 4)"
           :key="tag"
-          class="max-w-full truncate rounded-md border border-ink/8 bg-[#f6f7f3] px-2 py-1 text-[10px] font-medium text-ink-soft"
+          class="max-w-full truncate rounded-md border border-ink/8 bg-black/[0.04] px-2 py-1 text-[10px] font-medium text-ink-soft"
           :title="tag"
         >
           {{ tagLabel(tag) }}

@@ -1,4 +1,5 @@
 export const iconPaths: Record<string, string> = {
+  home: 'm3.5 10.5 8.5-7 8.5 7M5.5 9.5V20h5v-5h3v5h5V9.5',
   dashboard: 'M4 4h6v6H4zM14 4h6v10h-6zM4 14h6v6H4zM14 18h6v2h-6z',
   cube: 'm12 2.8 8 4.4v9.6l-8 4.4-8-4.4V7.2l8-4.4Zm-8 4.4 8 4.4 8-4.4M12 11.6v9.6',
   database:

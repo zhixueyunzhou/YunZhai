@@ -1,300 +1,1468 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink } from 'vue-router'
+import type { EChartsOption } from 'echarts'
 
-import AppIcon from '@/components/AppIcon.vue'
-import ModelTable from '@/components/ModelTable.vue'
-import { useClipboard } from '@/composables/useClipboard'
+import EChart from '@/components/EChart.vue'
 import { useYunzhai } from '@/composables/useYunzhai'
-import { buildUploadCommand } from '@/utils/commands'
-import { formatBytes } from '@/utils/format'
+import type { ModelFacets, ModelRecord, ModelStatus } from '@/types/yunzhai'
+import { formatBytes, repoNameParts } from '@/utils/format'
+
+type FacetKey = keyof ModelFacets
+
+interface FacetDatum {
+  key: string
+  label: string
+  count: number
+  bytes: number
+  sortValue?: number
+}
+
+interface ChartPanel {
+  id: string
+  title: string
+  subtitle: string
+  badge: string
+  span: number
+  option: EChartsOption
+}
 
 const {
   models,
-  loading,
   readyCount,
   uploadingCount,
   failedCount,
-  totalBytes,
-  totalFiles,
-  bucketName,
-  s3Connected,
-  mongoConnected,
-  publicEndpoint,
-  recentModels,
-  refreshAll,
 } = useYunzhai()
 
-const { copiedTarget, copy } = useClipboard()
-const uploadCommand = computed(() =>
-  publicEndpoint.value ? buildUploadCommand(publicEndpoint.value) : '正在获取局域网地址...',
+const palette = [
+  '#355f59',
+  '#c5a66b',
+  '#8f6c54',
+  '#6f918b',
+  '#5d7a69',
+  '#d2bb84',
+  '#7e8b87',
+  '#a17b60',
+  '#91a7a3',
+  '#4e5a57',
+]
+
+const chartTextColor = '#525252'
+const chartMutedColor = '#737373'
+const chartGridLine = 'rgba(0, 0, 0, 0.08)'
+const chartAxisLine = 'rgba(0, 0, 0, 0.14)'
+
+const spanClasses: Record<number, string> = {
+  2: 'xl:col-span-2',
+  3: 'xl:col-span-3',
+  4: 'xl:col-span-4',
+  5: 'xl:col-span-5',
+  6: 'xl:col-span-6',
+}
+
+const facetDefinitions: Array<{ key: FacetKey; label: string; shortLabel: string }> = [
+  { key: 'tasks', label: '任务分类', shortLabel: '任务' },
+  { key: 'architectures', label: '模型架构', shortLabel: '架构' },
+  { key: 'parameter_sizes', label: '参数规模', shortLabel: '参数' },
+  { key: 'quantizations', label: '量化精度', shortLabel: '量化' },
+  { key: 'formats', label: '文件格式', shortLabel: '格式' },
+  { key: 'libraries', label: '推理库', shortLabel: '推理库' },
+  { key: 'languages', label: '语言能力', shortLabel: '语言' },
+  { key: 'licenses', label: '许可证', shortLabel: '许可' },
+  { key: 'tags', label: '模型标签', shortLabel: '标签' },
+]
+
+const taskLabels: Record<string, string> = {
+  'audio-classification': '音频分类',
+  'automatic-speech-recognition': '语音识别',
+  conversational: '对话',
+  'feature-extraction': '特征提取',
+  'fill-mask': '掩码填充',
+  'image-classification': '图像分类',
+  'image-segmentation': '图像分割',
+  'image-text-to-text': '图文理解',
+  'image-to-image': '图生图',
+  'object-detection': '目标检测',
+  'question-answering': '问答',
+  reranking: '重排序',
+  'sentence-similarity': '句向量',
+  summarization: '摘要',
+  'text-classification': '文本分类',
+  'text-generation': '文本生成',
+  'text-to-image': '文生图',
+  'text-to-speech': '语音合成',
+  'token-classification': '序列标注',
+  translation: '翻译',
+  'zero-shot-classification': '零样本分类',
+}
+
+const formatLabels: Record<string, string> = {
+  coreml: 'Core ML',
+  flax: 'Flax',
+  gguf: 'GGUF',
+  onnx: 'ONNX',
+  openvino: 'OpenVINO',
+  pytorch: 'PyTorch',
+  safetensors: 'Safetensors',
+  tensorflow: 'TensorFlow',
+  tflite: 'TFLite',
+}
+
+const architectureLabels: Record<string, string> = {
+  audio: '音频',
+  decoder: 'Decoder',
+  encoder: 'Encoder',
+  lora: 'LoRA',
+  moe: 'MoE',
+  transformer: 'Transformer',
+  vision: '视觉',
+}
+
+const libraryLabels: Record<string, string> = {
+  'llama.cpp': 'llama.cpp',
+  mlx: 'MLX',
+  onnxruntime: 'ONNX Runtime',
+  peft: 'PEFT',
+  'sentence-transformers': 'Sentence Transformers',
+  tensorflow: 'TensorFlow',
+  transformers: 'Transformers',
+  vllm: 'vLLM',
+}
+
+const languageLabels: Record<string, string> = {
+  ar: '阿拉伯语',
+  de: '德语',
+  en: '英语',
+  es: '西班牙语',
+  fr: '法语',
+  ja: '日语',
+  ko: '韩语',
+  multilingual: '多语言',
+  ru: '俄语',
+  zh: '中文',
+}
+
+const licenseLabels: Record<string, string> = {
+  'apache-2.0': 'Apache 2.0',
+  'cc-by-4.0': 'CC BY 4.0',
+  'cc-by-nc-4.0': 'CC BY-NC 4.0',
+  gemma: 'Gemma',
+  mit: 'MIT',
+  'openrail': 'OpenRAIL',
+}
+
+const tagLabels: Record<string, string> = {
+  audio: 'Audio',
+  embedding: 'Embedding',
+  'function-calling': 'Function Calling',
+  instruct: 'Instruct',
+  lora: 'LoRA',
+  moe: 'MoE',
+  multimodal: '多模态',
+  reasoning: 'Reasoning',
+  vision: 'Vision',
+}
+
+const statusStyles: Record<ModelStatus, { label: string; color: string }> = {
+  ready: { label: '已存储', color: '#5d8b78' },
+  uploading: { label: '上传中', color: '#c5a66b' },
+  failed: { label: '上传失败', color: '#a55f49' },
+}
+
+function emptyFacets(): ModelFacets {
+  return {
+    tasks: [],
+    architectures: [],
+    parameter_sizes: [],
+    quantizations: [],
+    formats: [],
+    libraries: [],
+    languages: [],
+    licenses: [],
+    tags: [],
+  }
+}
+
+function modelFacets(model: ModelRecord): ModelFacets {
+  if (!model.facets) {
+    return { ...emptyFacets(), tags: model.tags ?? [] }
+  }
+  return {
+    tasks: model.facets.tasks ?? [],
+    architectures: model.facets.architectures ?? [],
+    parameter_sizes: model.facets.parameter_sizes ?? [],
+    quantizations: model.facets.quantizations ?? [],
+    formats: model.facets.formats ?? [],
+    libraries: model.facets.libraries ?? [],
+    languages: model.facets.languages ?? [],
+    licenses: model.facets.licenses ?? [],
+    tags: model.facets.tags ?? [],
+  }
+}
+
+function facetValues(model: ModelRecord, key: FacetKey): string[] {
+  return [...new Set(modelFacets(model)[key].filter(Boolean))]
+}
+
+function formatParameterSize(value: string): string {
+  return value
+    .replace(/^(\d+)x/i, '$1x')
+    .replace(
+      /(\d+(?:\.\d+)?)([bmt])$/i,
+      (_match: string, number: string, unit: string) => `${number}${unit.toUpperCase()}`,
+    )
+}
+
+function parseParameterSizeB(value: string): number {
+  const match = value.trim().match(/^(?:(\d+)x)?(\d+(?:\.\d+)?)([bmt])$/i)
+  if (!match) return 0
+  const experts = Number(match[1] ?? 1)
+  const amount = Number(match[2] ?? 0)
+  const unit = (match[3] ?? 'b').toLowerCase()
+  const multiplier = unit === 't' ? 1000 : unit === 'm' ? 0.001 : 1
+  return experts * amount * multiplier
+}
+
+function modelParameterB(model: ModelRecord): number {
+  for (const size of modelFacets(model).parameter_sizes) {
+    const parsed = parseParameterSizeB(size)
+    if (parsed > 0) return parsed
+  }
+  if (model.parameter_count && model.parameter_count > 0) {
+    return model.parameter_count / 1_000_000_000
+  }
+  return 0
+}
+
+function modelParameterLabel(model: ModelRecord): string {
+  const rawSize = modelFacets(model).parameter_sizes[0]
+  if (rawSize) return formatParameterSize(rawSize)
+  const value = modelParameterB(model)
+  if (value <= 0) return ''
+  if (value >= 1) {
+    const digits = value >= 100 ? 0 : 1
+    return `${Number(value.toFixed(digits))}B`
+  }
+  return `${Number((value * 1000).toFixed(0))}M`
+}
+
+function displayFacetValue(key: FacetKey, value: string): string {
+  if (key === 'tasks') return taskLabels[value] ?? value
+  if (key === 'formats') return formatLabels[value] ?? value
+  if (key === 'parameter_sizes') return formatParameterSize(value)
+  if (key === 'quantizations') return value.toUpperCase()
+  if (key === 'architectures') return architectureLabels[value] ?? value
+  if (key === 'libraries') return libraryLabels[value] ?? value
+  if (key === 'languages') return languageLabels[value] ?? value
+  if (key === 'licenses') return licenseLabels[value] ?? value
+  if (key === 'tags') return tagLabels[value] ?? value
+  return value
+}
+
+function aggregateFacet(
+  key: FacetKey,
+  options: { limit?: number; includeUnknown?: boolean; groupOther?: boolean } = {},
+): FacetDatum[] {
+  const { limit = 8, includeUnknown = false, groupOther = false } = options
+  const totals = new Map<string, { count: number; bytes: number }>()
+  let unknownCount = 0
+  let unknownBytes = 0
+
+  for (const model of models.value) {
+    const values = facetValues(model, key)
+    if (!values.length) {
+      unknownCount += 1
+      unknownBytes += model.size_bytes
+      continue
+    }
+    for (const value of values) {
+      const current = totals.get(value) ?? { count: 0, bytes: 0 }
+      current.count += 1
+      current.bytes += model.size_bytes
+      totals.set(value, current)
+    }
+  }
+
+  const items: FacetDatum[] = [...totals.entries()]
+    .map(([value, stats]) => ({
+      key: value,
+      label: displayFacetValue(key, value),
+      count: stats.count,
+      bytes: stats.bytes,
+    }))
+    .sort(
+      (left, right) =>
+        right.count - left.count ||
+        right.bytes - left.bytes ||
+        left.label.localeCompare(right.label),
+    )
+
+  if (includeUnknown && unknownCount > 0) {
+    items.push({
+      key: '__unknown__',
+      label: '未标注',
+      count: unknownCount,
+      bytes: unknownBytes,
+    })
+  }
+
+  const ordered = items.sort((left, right) => {
+    if (left.key === '__unknown__') return 1
+    if (right.key === '__unknown__') return -1
+    return right.count - left.count || right.bytes - left.bytes
+  })
+
+  if (!groupOther || ordered.length <= limit) return ordered.slice(0, limit)
+
+  const kept = ordered.slice(0, limit - 1)
+  const rest = ordered.slice(limit - 1)
+  return [
+    ...kept,
+    {
+      key: '__other__',
+      label: '其他',
+      count: rest.reduce((sum, item) => sum + item.count, 0),
+      bytes: rest.reduce((sum, item) => sum + item.bytes, 0),
+    },
+  ]
+}
+
+function facetDistinctCount(key: FacetKey): number {
+  const values = new Set<string>()
+  for (const model of models.value) {
+    for (const value of facetValues(model, key)) values.add(value)
+  }
+  return values.size
+}
+
+function escapeHtml(value: string): string {
+  const entities: Record<string, string> = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }
+  return value.replace(/[&<>"']/g, (character) => entities[character] ?? character)
+}
+
+function tooltipHtml(
+  title: string,
+  rows: Array<[string, string]>,
+  accent = '#355f59',
+): string {
+  const rowHtml = rows
+    .map(
+      ([label, value]) =>
+        `<div style="display:flex;justify-content:space-between;gap:24px;margin-top:6px;color:#525252"><span>${escapeHtml(label)}</span><strong style="color:#000000;font-weight:600">${escapeHtml(value)}</strong></div>`,
+    )
+    .join('')
+
+  return `<div style="min-width:158px"><div style="display:flex;align-items:center;gap:7px;color:#000000;font-weight:600"><span style="width:7px;height:7px;border-radius:50%;background:${accent};display:inline-block"></span>${escapeHtml(title)}</div>${rowHtml}</div>`
+}
+
+function tooltipBase() {
+  return {
+    backgroundColor: 'rgba(255, 255, 255, 0.98)',
+    borderColor: 'rgba(0, 0, 0, 0.12)',
+    borderWidth: 1,
+    padding: [10, 12],
+    textStyle: { color: '#000000', fontSize: 11 },
+    extraCssText:
+      'border-radius:10px;box-shadow:0 14px 36px rgba(0,0,0,.14);backdrop-filter:blur(10px);',
+  }
+}
+
+function emptyChartOption(message: string): EChartsOption {
+  return {
+    title: {
+      text: message,
+      left: 'center',
+      top: 'middle',
+      textStyle: { color: chartMutedColor, fontSize: 13, fontWeight: 500 },
+    },
+    xAxis: { show: false },
+    yAxis: { show: false },
+    series: [],
+  }
+}
+
+function centerTextSeries(
+  text: string,
+  label: string,
+  center: [string, string],
+) {
+  return {
+    type: 'pie' as const,
+    radius: ['0%', '0%'],
+    center,
+    silent: true,
+    animation: false,
+    z: 10,
+    label: {
+      show: true,
+      position: 'center' as const,
+      formatter: `{value|${text}}\n{label|${label}}`,
+      rich: {
+        value: {
+          color: '#000000',
+          fontSize: 22,
+          fontWeight: 700,
+          fontFamily: '"Noto Serif SC", serif',
+          lineHeight: 27,
+          align: 'center' as const,
+        },
+        label: {
+          color: chartTextColor,
+          fontSize: 10,
+          lineHeight: 15,
+          align: 'center' as const,
+        },
+      },
+    },
+    labelLine: { show: false },
+    emphasis: { disabled: true },
+    itemStyle: { color: 'transparent' },
+    data: [{ value: 1, name: '' }],
+  }
+}
+
+function donutOption(
+  items: FacetDatum[],
+  options: { centerText?: string; centerLabel?: string; showBytes?: boolean } = {},
+): EChartsOption {
+  if (!items.length) return emptyChartOption('暂无数据')
+
+  const { centerText, centerLabel, showBytes = true } = options
+  return {
+    color: palette,
+    tooltip: {
+      ...tooltipBase(),
+      trigger: 'item',
+      formatter: (params: unknown) => {
+        const parameter = params as { name?: string; value?: number }
+        const item = items.find((entry) => entry.label === parameter.name)
+        if (!item) return ''
+        const rows: Array<[string, string]> = [['模型数', `${item.count} 件`]]
+        if (showBytes) rows.push(['占用空间', formatBytes(item.bytes)])
+        return tooltipHtml(item.label, rows)
+      },
+    },
+    legend: {
+      type: 'scroll',
+      bottom: 0,
+      left: 'center',
+      icon: 'circle',
+      itemWidth: 7,
+      itemHeight: 7,
+      itemGap: 12,
+      pageIconColor: '#355f59',
+      pageIconInactiveColor: '#a3a3a3',
+      pageTextStyle: { color: chartTextColor, fontSize: 10 },
+      textStyle: { color: chartTextColor, fontSize: 11 },
+    },
+    series: [
+      {
+        type: 'pie',
+        radius: ['50%', '72%'],
+        center: ['50%', centerText ? '43%' : '45%'],
+        startAngle: 110,
+        minAngle: 3,
+        label: { show: false },
+        labelLine: { show: false },
+        itemStyle: {
+          borderColor: '#ffffff',
+          borderWidth: 2,
+          borderRadius: 5,
+        },
+        emphasis: {
+          scale: true,
+          scaleSize: 5,
+          itemStyle: { shadowBlur: 18, shadowColor: 'rgba(0, 0, 0, 0.16)' },
+        },
+        data: items.map((item) => ({ name: item.label, value: item.count })),
+      },
+      ...(centerText
+        ? [centerTextSeries(centerText, centerLabel ?? '', ['50%', '43%'])]
+        : []),
+    ],
+  }
+}
+
+function horizontalFacetOption(items: FacetDatum[], colorStart: string, colorEnd: string): EChartsOption {
+  if (!items.length) return emptyChartOption('暂无标签数据')
+
+  const ordered = [...items].reverse()
+  return {
+    tooltip: {
+      ...tooltipBase(),
+      trigger: 'axis',
+      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,0,0,0.035)' } },
+      formatter: (params: unknown) => {
+        const list = params as Array<{ dataIndex?: number }>
+        const item = ordered[list[0]?.dataIndex ?? 0]
+        if (!item) return ''
+        return tooltipHtml(item.label, [
+          ['模型数', `${item.count} 件`],
+          ['占用空间', formatBytes(item.bytes)],
+        ])
+      },
+    },
+    grid: { left: 82, right: 20, top: 4, bottom: 10, containLabel: false },
+    xAxis: {
+      type: 'value',
+      minInterval: 1,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: chartTextColor, fontSize: 10 },
+      splitLine: { lineStyle: { color: chartGridLine } },
+    },
+    yAxis: {
+      type: 'category',
+      data: ordered.map((item) => item.label),
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        color: '#525252',
+        fontSize: 10,
+        width: 68,
+        overflow: 'truncate',
+      },
+    },
+    series: [
+      {
+        type: 'bar',
+        data: ordered.map((item) => item.count),
+        barMaxWidth: 10,
+        itemStyle: {
+          borderRadius: [0, 6, 6, 0],
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 1,
+            y2: 0,
+            colorStops: [
+              { offset: 0, color: colorStart },
+              { offset: 1, color: colorEnd },
+            ],
+          },
+        },
+        label: {
+          show: true,
+          position: 'right',
+          color: '#000000',
+          fontSize: 10,
+          fontWeight: 600,
+        },
+      },
+    ],
+  }
+}
+
+const taskDistinct = computed(() => facetDistinctCount('tasks'))
+const architectureDistinct = computed(() => facetDistinctCount('architectures'))
+const quantizationDistinct = computed(() => facetDistinctCount('quantizations'))
+const formatDistinct = computed(() => facetDistinctCount('formats'))
+const libraryDistinct = computed(() => facetDistinctCount('libraries'))
+const licenseDistinct = computed(() => facetDistinctCount('licenses'))
+const tagDistinct = computed(() => facetDistinctCount('tags'))
+
+const parameterStats = computed<FacetDatum[]>(() => {
+  const groups = new Map<
+    string,
+    { label: string; count: number; bytes: number; sortValue: number }
+  >()
+  let unknownCount = 0
+  let unknownBytes = 0
+
+  for (const model of models.value) {
+    const label = modelParameterLabel(model)
+    if (!label) {
+      unknownCount += 1
+      unknownBytes += model.size_bytes
+      continue
+    }
+    const key = label.toLowerCase()
+    const current = groups.get(key) ?? {
+      label,
+      count: 0,
+      bytes: 0,
+      sortValue: modelParameterB(model),
+    }
+    current.count += 1
+    current.bytes += model.size_bytes
+    groups.set(key, current)
+  }
+
+  const items: FacetDatum[] = [...groups.entries()]
+    .map(([key, value]) => ({
+      key,
+      label: value.label,
+      count: value.count,
+      bytes: value.bytes,
+      sortValue: value.sortValue,
+    }))
+    .sort((left, right) => (left.sortValue ?? 0) - (right.sortValue ?? 0))
+
+  if (unknownCount > 0) {
+    items.push({
+      key: '__unknown__',
+      label: '未标注',
+      count: unknownCount,
+      bytes: unknownBytes,
+    })
+  }
+  return items
+})
+
+const parameterDistinct = computed(
+  () => parameterStats.value.filter((item) => item.key !== '__unknown__').length,
 )
 
-const stats = computed(() => [
+const sizeBucketDefinitions = [
+  { key: 'lt-1', label: '< 1 GB', max: 1 },
+  { key: '1-5', label: '1–5 GB', max: 5 },
+  { key: '5-20', label: '5–20 GB', max: 20 },
+  { key: '20-50', label: '20–50 GB', max: 50 },
+  { key: '50-100', label: '50–100 GB', max: 100 },
+  { key: 'gte-100', label: '≥ 100 GB', max: Number.POSITIVE_INFINITY },
+]
+
+const sizeBucketStats = computed<FacetDatum[]>(() => {
+  const buckets = new Map(
+    sizeBucketDefinitions.map((definition) => [
+      definition.key,
+      {
+        key: definition.key,
+        label: definition.label,
+        count: 0,
+        bytes: 0,
+      },
+    ]),
+  )
+
+  for (const model of models.value) {
+    if (model.size_bytes <= 0) continue
+    const sizeGB = model.size_bytes / 1024 ** 3
+    const definition =
+      sizeBucketDefinitions.find((entry) => sizeGB < entry.max) ??
+      sizeBucketDefinitions[sizeBucketDefinitions.length - 1]
+    if (!definition) continue
+    const bucket = buckets.get(definition.key)
+    if (!bucket) continue
+    bucket.count += 1
+    bucket.bytes += model.size_bytes
+  }
+
+  return [...buckets.values()].filter((bucket) => bucket.count > 0)
+})
+
+const sizeBucketCount = computed(() => sizeBucketStats.value.length)
+
+const statusStats = computed<FacetDatum[]>(() => {
+  const counts: Record<ModelStatus, number> = {
+    ready: readyCount.value,
+    uploading: uploadingCount.value,
+    failed: failedCount.value,
+  }
+  return (Object.keys(statusStyles) as ModelStatus[])
+    .map((status) => ({
+      key: status,
+      label: statusStyles[status].label,
+      count: counts[status],
+      bytes: 0,
+    }))
+    .filter((item) => item.count > 0)
+})
+
+const taskStats = computed(() =>
+  aggregateFacet('tasks', { limit: 7, includeUnknown: true, groupOther: true }),
+)
+const quantizationStats = computed(() =>
+  aggregateFacet('quantizations', { limit: 6, includeUnknown: true, groupOther: true }),
+)
+const formatStats = computed(() =>
+  aggregateFacet('formats', { limit: 6, includeUnknown: true, groupOther: true }),
+)
+const libraryStats = computed(() =>
+  aggregateFacet('libraries', { limit: 6, includeUnknown: true, groupOther: true }),
+)
+const licenseStats = computed(() =>
+  aggregateFacet('licenses', { limit: 6, includeUnknown: true, groupOther: true }),
+)
+const architectureStats = computed(() =>
+  aggregateFacet('architectures', { limit: 8, includeUnknown: false }),
+)
+const tagStats = computed(() =>
+  aggregateFacet('tags', { limit: 10, includeUnknown: false }),
+)
+
+const topModels = computed(() =>
+  [...models.value].sort((left, right) => right.size_bytes - left.size_bytes).slice(0, 8),
+)
+
+const namespaceStats = computed<FacetDatum[]>(() => {
+  const totals = new Map<string, { count: number; bytes: number }>()
+  for (const model of models.value) {
+    const namespace = repoNameParts(model.name).namespace || '本地模型'
+    const current = totals.get(namespace) ?? { count: 0, bytes: 0 }
+    current.count += 1
+    current.bytes += model.size_bytes
+    totals.set(namespace, current)
+  }
+  return [...totals.entries()]
+    .map(([namespace, stats]) => ({
+      key: namespace,
+      label: namespace,
+      count: stats.count,
+      bytes: stats.bytes,
+    }))
+    .sort(
+      (left, right) =>
+        right.count - left.count ||
+        right.bytes - left.bytes ||
+        left.label.localeCompare(right.label),
+    )
+    .slice(0, 8)
+})
+
+const namespaceDistinct = computed(
+  () => new Set(models.value.map((model) => repoNameParts(model.name).namespace || '本地模型')).size,
+)
+
+function localDateKey(date: Date): string {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+}
+
+const trendStats = computed(() => {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const days = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date(today)
+    date.setDate(today.getDate() - (13 - index))
+    return {
+      key: localDateKey(date),
+      label: `${date.getMonth() + 1}/${date.getDate()}`,
+      count: 0,
+      bytes: 0,
+    }
+  })
+  const byKey = new Map(days.map((day) => [day.key, day]))
+
+  for (const model of models.value) {
+    const timestamp = new Date(model.created_at || model.updated_at)
+    if (!Number.isFinite(timestamp.getTime())) continue
+    const bucket = byKey.get(localDateKey(timestamp))
+    if (!bucket) continue
+    bucket.count += 1
+    bucket.bytes += model.size_bytes
+  }
+  return days
+})
+
+const trendTotalCount = computed(() =>
+  trendStats.value.reduce((sum, day) => sum + day.count, 0),
+)
+
+const tagCoverage = computed(() =>
+  facetDefinitions.map((definition) => {
+    if (!models.value.length) {
+      return { name: definition.shortLabel, value: 0, count: 0 }
+    }
+    const count = models.value.filter(
+      (model) => facetValues(model, definition.key).length > 0,
+    ).length
+    return {
+      name: definition.shortLabel,
+      value: Math.round((count / models.value.length) * 100),
+      count,
+    }
+  }),
+)
+
+const scatterModels = computed(() =>
+  models.value
+    .map((model) => ({
+      model,
+      parameterB: modelParameterB(model),
+      sizeGB: model.size_bytes / 1024 ** 3,
+    }))
+    .filter((item) => item.parameterB > 0 && item.sizeGB > 0),
+)
+
+const taskDonutOption = computed<EChartsOption>(() =>
+  donutOption(taskStats.value, {
+    centerText: String(models.value.length),
+    centerLabel: '件模型',
+  }),
+)
+
+const parameterBarOption = computed<EChartsOption>(() => {
+  if (!parameterStats.value.length) return emptyChartOption('暂无参数规模数据')
+
+  return {
+    color: ['#355f59', '#c5a66b'],
+    tooltip: {
+      ...tooltipBase(),
+      trigger: 'axis',
+      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,0,0,0.035)' } },
+      formatter: (params: unknown) => {
+        const list = params as Array<{ dataIndex?: number }>
+        const item = parameterStats.value[list[0]?.dataIndex ?? 0]
+        if (!item) return ''
+        return tooltipHtml(item.label, [
+          ['模型数', `${item.count} 件`],
+          ['占用空间', formatBytes(item.bytes)],
+        ])
+      },
+    },
+    legend: {
+      top: 0,
+      right: 0,
+      itemWidth: 9,
+      itemHeight: 9,
+      textStyle: { color: chartTextColor, fontSize: 11 },
+    },
+    grid: { left: 26, right: 30, top: 36, bottom: 28, containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: parameterStats.value.map((item) => item.label),
+      axisLine: { lineStyle: { color: chartAxisLine } },
+      axisTick: { show: false },
+      axisLabel: {
+        color: chartTextColor,
+        fontSize: 11,
+        interval: 0,
+        rotate: parameterStats.value.length > 6 ? 24 : 0,
+      },
+    },
+    yAxis: [
+      {
+        type: 'value',
+        name: '模型数',
+        minInterval: 1,
+        nameTextStyle: { color: chartTextColor, fontSize: 11 },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: chartTextColor, fontSize: 11 },
+        splitLine: { lineStyle: { color: chartGridLine } },
+      },
+      {
+        type: 'value',
+        name: 'GB',
+        nameTextStyle: { color: chartTextColor, fontSize: 11 },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: chartTextColor, fontSize: 11 },
+        splitLine: { show: false },
+      },
+    ],
+    series: [
+      {
+        name: '模型数',
+        type: 'bar',
+        barMaxWidth: 32,
+        data: parameterStats.value.map((item) => item.count),
+        itemStyle: {
+          borderRadius: [6, 6, 0, 0],
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: '#82a59f' },
+              { offset: 1, color: '#355f59' },
+            ],
+          },
+        },
+      },
+      {
+        name: '占用空间',
+        type: 'line',
+        smooth: true,
+        yAxisIndex: 1,
+        symbol: 'circle',
+        symbolSize: 7,
+        lineStyle: { width: 2, color: '#c5a66b' },
+        itemStyle: { color: '#c5a66b', borderColor: '#ffffff', borderWidth: 2 },
+        areaStyle: { color: 'rgba(197, 166, 107, 0.12)' },
+        data: parameterStats.value.map((item) =>
+          Number((item.bytes / 1024 ** 3).toFixed(2)),
+        ),
+      },
+    ],
+  }
+})
+
+const trendOption = computed<EChartsOption>(() => {
+  if (!trendTotalCount.value) return emptyChartOption('最近 14 天暂无新增模型')
+
+  return {
+    color: ['#355f59', '#c5a66b'],
+    tooltip: {
+      ...tooltipBase(),
+      trigger: 'axis',
+      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,0,0,0.035)' } },
+      formatter: (params: unknown) => {
+        const list = params as Array<{ dataIndex?: number }>
+        const day = trendStats.value[list[0]?.dataIndex ?? 0]
+        if (!day) return ''
+        return tooltipHtml(day.label, [
+          ['新增模型', `${day.count} 件`],
+          ['新增占用', formatBytes(day.bytes)],
+        ])
+      },
+    },
+    legend: {
+      top: 0,
+      right: 0,
+      itemWidth: 9,
+      itemHeight: 9,
+      textStyle: { color: chartTextColor, fontSize: 11 },
+    },
+    grid: { left: 26, right: 30, top: 36, bottom: 26, containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: trendStats.value.map((day) => day.label),
+      boundaryGap: true,
+      axisLine: { lineStyle: { color: chartAxisLine } },
+      axisTick: { show: false },
+      axisLabel: {
+        color: chartTextColor,
+        fontSize: 11,
+        interval: 1,
+      },
+    },
+    yAxis: [
+      {
+        type: 'value',
+        minInterval: 1,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: chartTextColor, fontSize: 11 },
+        splitLine: { lineStyle: { color: chartGridLine } },
+      },
+      {
+        type: 'value',
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: {
+          color: chartTextColor,
+          fontSize: 11,
+          formatter: (value: number) => `${value}G`,
+        },
+        splitLine: { show: false },
+      },
+    ],
+    series: [
+      {
+        name: '新增模型',
+        type: 'bar',
+        barMaxWidth: 16,
+        data: trendStats.value.map((day) => day.count),
+        itemStyle: {
+          borderRadius: [4, 4, 0, 0],
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 0,
+            y2: 1,
+            colorStops: [
+              { offset: 0, color: '#82a59f' },
+              { offset: 1, color: '#355f59' },
+            ],
+          },
+        },
+      },
+      {
+        name: '新增占用',
+        type: 'line',
+        smooth: true,
+        yAxisIndex: 1,
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { width: 2, color: '#c5a66b' },
+        itemStyle: { color: '#c5a66b', borderColor: '#ffffff', borderWidth: 2 },
+        areaStyle: { color: 'rgba(197, 166, 107, 0.12)' },
+        data: trendStats.value.map((day) => Number((day.bytes / 1024 ** 3).toFixed(2))),
+      },
+    ],
+  }
+})
+
+const statusDonutOption = computed<EChartsOption>(() => {
+  if (!statusStats.value.length) return emptyChartOption('暂无模型状态数据')
+  const colors = statusStats.value.map(
+    (item) => statusStyles[item.key as ModelStatus]?.color ?? '#355f59',
+  )
+  return {
+    color: colors,
+    tooltip: {
+      ...tooltipBase(),
+      trigger: 'item',
+      formatter: (params: unknown) => {
+        const parameter = params as { name?: string; value?: number; percent?: number }
+        return tooltipHtml(parameter.name ?? '', [
+          ['模型数', `${parameter.value ?? 0} 件`],
+          ['占比', `${parameter.percent ?? 0}%`],
+        ])
+      },
+    },
+    legend: {
+      bottom: 0,
+      left: 'center',
+      icon: 'circle',
+      itemWidth: 7,
+      itemHeight: 7,
+      textStyle: { color: chartTextColor, fontSize: 11 },
+    },
+    series: [
+      {
+        type: 'pie',
+        radius: ['52%', '73%'],
+        center: ['50%', '43%'],
+        startAngle: 100,
+        minAngle: 4,
+        label: { show: false },
+        labelLine: { show: false },
+        itemStyle: {
+          borderColor: '#ffffff',
+          borderWidth: 2,
+          borderRadius: 5,
+        },
+        data: statusStats.value.map((item) => ({ name: item.label, value: item.count })),
+      },
+      centerTextSeries(String(models.value.length), '件模型', ['50%', '43%']),
+    ],
+  }
+})
+
+const coverageRadarOption = computed<EChartsOption>(() => {
+  if (!models.value.length) return emptyChartOption('暂无标签覆盖数据')
+  return {
+    tooltip: {
+      ...tooltipBase(),
+      trigger: 'item',
+      formatter: () =>
+        tooltipHtml(
+          '标签覆盖度',
+          tagCoverage.value.map((item) => [
+            item.name,
+            `${item.value}% · ${item.count}/${models.value.length}`,
+          ]),
+        ),
+    },
+    radar: {
+      center: ['50%', '52%'],
+      radius: '66%',
+      splitNumber: 4,
+      shape: 'polygon',
+      indicator: tagCoverage.value.map((item) => ({
+        name: item.name,
+        max: 100,
+      })),
+      axisName: { color: '#525252', fontSize: 10 },
+      axisLine: { lineStyle: { color: 'rgba(0, 0, 0, 0.14)' } },
+      splitLine: { lineStyle: { color: 'rgba(0, 0, 0, 0.09)' } },
+      splitArea: {
+        areaStyle: {
+          color: ['rgba(0,0,0,0.012)', 'rgba(0,0,0,0.03)'],
+        },
+      },
+    },
+    series: [
+      {
+        type: 'radar',
+        symbol: 'circle',
+        symbolSize: 5,
+        lineStyle: { color: '#355f59', width: 2 },
+        itemStyle: { color: '#355f59' },
+        areaStyle: { color: 'rgba(53, 95, 89, 0.24)' },
+        data: [
+          {
+            name: '标签覆盖率',
+            value: tagCoverage.value.map((item) => item.value),
+          },
+        ],
+      },
+    ],
+  }
+})
+
+const scatterOption = computed<EChartsOption>(() => {
+  if (!scatterModels.value.length) return emptyChartOption('暂无参数与体积关联数据')
+
+  return {
+    tooltip: {
+      ...tooltipBase(),
+      trigger: 'item',
+      formatter: (params: unknown) => {
+        const parameter = params as {
+          name?: string
+          seriesName?: string
+          value?: number[]
+        }
+        const values = Array.isArray(parameter.value) ? parameter.value : []
+        return tooltipHtml(parameter.name ?? '', [
+          ['状态', parameter.seriesName ?? '—'],
+          ['参数规模', `${values[0] ?? 0}B`],
+          ['占用空间', `${Number(values[1] ?? 0).toFixed(2)} GB`],
+          ['文件数量', `${values[2] ?? 0} 个`],
+        ])
+      },
+    },
+    legend: {
+      top: 0,
+      right: 0,
+      icon: 'circle',
+      itemWidth: 8,
+      itemHeight: 8,
+      textStyle: { color: chartTextColor, fontSize: 11 },
+    },
+    grid: { left: 46, right: 18, top: 42, bottom: 36, containLabel: true },
+    xAxis: {
+      type: 'value',
+      name: '参数规模（B）',
+      nameLocation: 'middle',
+      nameGap: 24,
+      nameTextStyle: { color: chartTextColor, fontSize: 11 },
+      scale: true,
+      axisLine: { lineStyle: { color: chartAxisLine } },
+      axisTick: { show: false },
+      axisLabel: {
+        color: chartTextColor,
+        fontSize: 11,
+        formatter: (value: number) => `${value}B`,
+      },
+      splitLine: { lineStyle: { color: chartGridLine } },
+    },
+    yAxis: {
+      type: 'value',
+      name: '占用空间（GB）',
+      nameTextStyle: { color: chartTextColor, fontSize: 11 },
+      scale: true,
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        color: chartTextColor,
+        fontSize: 11,
+        formatter: (value: number) => `${value}G`,
+      },
+      splitLine: { lineStyle: { color: chartGridLine } },
+    },
+    series: (Object.keys(statusStyles) as ModelStatus[])
+      .map((status) => {
+        const meta = statusStyles[status]
+        return {
+          name: meta.label,
+          type: 'scatter' as const,
+          symbol: 'circle',
+          data: scatterModels.value
+            .filter((item) => item.model.status === status)
+            .map((item) => ({
+              name: item.model.name,
+              value: [item.parameterB, Number(item.sizeGB.toFixed(2)), item.model.file_count],
+              symbolSize: Math.max(12, Math.min(36, 10 + Math.sqrt(item.model.file_count) * 3.2)),
+            })),
+          itemStyle: {
+            color: meta.color,
+            opacity: 0.82,
+            borderColor: '#ffffff',
+            borderWidth: 2,
+          },
+          emphasis: {
+            scale: 1.12,
+            itemStyle: { opacity: 1, shadowBlur: 18, shadowColor: meta.color },
+          },
+        }
+      })
+      .filter((series) => series.data.length > 0),
+  }
+})
+
+const topModelsOption = computed<EChartsOption>(() => {
+  if (!topModels.value.length) return emptyChartOption('暂无模型存储数据')
+  const ordered = [...topModels.value].reverse()
+
+  return {
+    tooltip: {
+      ...tooltipBase(),
+      trigger: 'axis',
+      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(0,0,0,0.035)' } },
+      formatter: (params: unknown) => {
+        const list = params as Array<{ dataIndex?: number }>
+        const model = ordered[list[0]?.dataIndex ?? 0]
+        if (!model) return ''
+        return tooltipHtml(model.name, [
+          ['占用空间', formatBytes(model.size_bytes)],
+          ['文件数量', `${model.file_count} 个`],
+          ['状态', statusStyles[model.status]?.label ?? model.status],
+        ])
+      },
+    },
+    grid: { left: 88, right: 14, top: 6, bottom: 26, containLabel: false },
+    xAxis: {
+      type: 'value',
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        color: chartTextColor,
+        fontSize: 11,
+        formatter: (value: number) => formatBytes(value),
+      },
+      splitLine: { lineStyle: { color: chartGridLine } },
+    },
+    yAxis: {
+      type: 'category',
+      data: ordered.map((model) => model.name),
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        color: '#525252',
+        fontSize: 10,
+        width: 76,
+        overflow: 'truncate',
+      },
+    },
+    series: [
+      {
+        type: 'bar',
+        data: ordered.map((model) => model.size_bytes),
+        barMaxWidth: 15,
+        itemStyle: {
+          borderRadius: [0, 6, 6, 0],
+          color: {
+            type: 'linear',
+            x: 0,
+            y: 0,
+            x2: 1,
+            y2: 0,
+            colorStops: [
+              { offset: 0, color: '#82a59f' },
+              { offset: 1, color: '#355f59' },
+            ],
+          },
+        },
+      },
+    ],
+  }
+})
+
+const architectureOption = computed<EChartsOption>(() =>
+  horizontalFacetOption(architectureStats.value, '#6f918b', '#355f59'),
+)
+const sizeBucketOption = computed<EChartsOption>(() =>
+  horizontalFacetOption(sizeBucketStats.value, '#c5a66b', '#8f6c54'),
+)
+const tagOption = computed<EChartsOption>(() =>
+  horizontalFacetOption(tagStats.value, '#7e8b87', '#4e5a57'),
+)
+const namespaceOption = computed<EChartsOption>(() =>
+  horizontalFacetOption(namespaceStats.value, '#5d7a69', '#91a7a3'),
+)
+
+const quantizationOption = computed<EChartsOption>(() =>
+  horizontalFacetOption(quantizationStats.value, '#c5a66b', '#8f6c54'),
+)
+const formatOption = computed<EChartsOption>(() =>
+  horizontalFacetOption(formatStats.value, '#6f918b', '#355f59'),
+)
+const libraryOption = computed<EChartsOption>(() =>
+  horizontalFacetOption(libraryStats.value, '#7e8b87', '#4e5a57'),
+)
+const licenseOption = computed<EChartsOption>(() =>
+  horizontalFacetOption(licenseStats.value, '#5d7a69', '#355f59'),
+)
+
+const chartPanels = computed<ChartPanel[]>(() => [
   {
-    id: 'models',
-    label: '模型仓库',
-    value: String(models.value.length),
-    unit: '件模型',
-    detail: `${readyCount.value} 件已完整存储`,
-    icon: 'cube',
-    tone: 'bg-[#e7efe9] text-jade',
+    id: 'parameters',
+    title: '参数规模与存储',
+    subtitle: '各参数档位的模型数量及占用空间',
+    badge: `${parameterDistinct.value} 档`,
+    span: 6,
+    option: parameterBarOption.value,
   },
   {
-    id: 'files',
-    label: '模型文件',
-    value: String(totalFiles.value),
-    unit: '个文件',
-    detail: `RustFS 桶 ${bucketName.value}`,
-    icon: 'folder',
-    tone: 'bg-[#f2eddc] text-[#8a7029]',
+    id: 'trend',
+    title: '上传趋势',
+    subtitle: '最近 14 天新增模型与存储增量',
+    badge: `近 14 天 +${trendTotalCount.value}`,
+    span: 6,
+    option: trendOption.value,
   },
   {
-    id: 'storage',
-    label: '已存模型',
-    value: formatBytes(totalBytes.value),
-    unit: '',
-    detail: 'S3 路径前缀 models/',
-    icon: 'database',
-    tone: 'bg-[#e4eef1] text-[#3e7c8d]',
+    id: 'scatter',
+    title: '参数规模 × 占用空间',
+    subtitle: '气泡大小代表模型文件数量',
+    badge: `${scatterModels.value.length} 件可映射`,
+    span: 5,
+    option: scatterOption.value,
+  },
+  {
+    id: 'coverage',
+    title: '标签覆盖度',
+    subtitle: '任务、架构、参数、格式、语言等 9 类元数据',
+    badge: '9 个维度',
+    span: 2,
+    option: coverageRadarOption.value,
   },
   {
     id: 'tasks',
-    label: '上传任务',
-    value: String(uploadingCount.value),
-    unit: '个进行中',
-    detail: `${readyCount.value} 已完成 · ${failedCount.value} 失败`,
-    icon: 'upload',
-    tone: 'bg-[#f4e6dc] text-[#b35d3d]',
+    title: '模型任务分布',
+    subtitle: '按任务分类统计模型数量',
+    badge: `${taskDistinct.value} 类`,
+    span: 2,
+    option: taskDonutOption.value,
+  },
+  {
+    id: 'status',
+    title: '模型状态',
+    subtitle: '已存储、上传中与失败任务占比',
+    badge: `${models.value.length} 件`,
+    span: 3,
+    option: statusDonutOption.value,
+  },
+  {
+    id: 'top-models',
+    title: '存储占用 Top 8',
+    subtitle: '按模型占用空间排序',
+    badge: `Top ${topModels.value.length}`,
+    span: 4,
+    option: topModelsOption.value,
+  },
+  {
+    id: 'architectures',
+    title: '模型架构特征',
+    subtitle: 'Transformer、MoE、视觉、音频等架构标签',
+    badge: `${architectureDistinct.value} 类`,
+    span: 4,
+    option: architectureOption.value,
+  },
+  {
+    id: 'quantizations',
+    title: '量化 / 精度分布',
+    subtitle: 'BF16、FP16、GGUF 量化方式等',
+    badge: `${quantizationDistinct.value} 种`,
+    span: 2,
+    option: quantizationOption.value,
+  },
+  {
+    id: 'formats',
+    title: '文件格式分布',
+    subtitle: 'Safetensors、GGUF、ONNX 等权重格式',
+    badge: `${formatDistinct.value} 种`,
+    span: 2,
+    option: formatOption.value,
+  },
+  {
+    id: 'libraries',
+    title: '推理库分布',
+    subtitle: 'Transformers、vLLM、ONNX Runtime 等',
+    badge: `${libraryDistinct.value} 种`,
+    span: 2,
+    option: libraryOption.value,
+  },
+  {
+    id: 'model-size',
+    title: '模型体积分布',
+    subtitle: '按模型占用空间区间统计数量',
+    badge: `${sizeBucketCount.value} 个区间`,
+    span: 2,
+    option: sizeBucketOption.value,
+  },
+  {
+    id: 'licenses',
+    title: '许可证分布',
+    subtitle: '模型开源许可与授权类型',
+    badge: `${licenseDistinct.value} 种`,
+    span: 2,
+    option: licenseOption.value,
+  },
+  {
+    id: 'tags',
+    title: '高频模型标签',
+    subtitle: 'Instruct、LoRA、MoE、推理等扩展标签',
+    badge: `${tagDistinct.value} 个`,
+    span: 3,
+    option: tagOption.value,
+  },
+  {
+    id: 'namespaces',
+    title: '发布方分布',
+    subtitle: '按模型命名空间统计模型数量',
+    badge: `${namespaceDistinct.value} 个`,
+    span: 3,
+    option: namespaceOption.value,
   },
 ])
-
-function copyBucketEndpoint() {
-  void copy(`s3://${bucketName.value}`, 'endpoint', 'S3 桶地址已复制')
-}
-
-function copyUploadCommand() {
-  if (!publicEndpoint.value) return
-  void copy(uploadCommand.value, 'upload-command', '上传命令已复制')
-}
 </script>
 
 <template>
-  <div class="space-y-5">
-    <section class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <div class="flex items-center gap-2 text-[11px] font-medium text-ink-soft">
-          <span
-            class="h-1.5 w-1.5 rounded-full"
-            :class="s3Connected && mongoConnected ? 'bg-[#3c9a76]' : 'bg-seal'"
-          />
-          {{ s3Connected && mongoConnected ? '私有模型仓运行正常' : '部分服务连接异常' }}
-        </div>
-        <h1 class="mt-2 font-display text-3xl font-bold tracking-[-0.03em] text-ink sm:text-[34px]">
-          工作台
-        </h1>
-        <p class="mt-2 text-sm text-ink-soft">模型、文件与存储状态，一屏掌握。</p>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2.5">
-        <button
-          type="button"
-          class="inline-flex items-center gap-2 rounded-xl border border-ink/10 bg-white px-4 py-2.5 text-xs font-semibold text-ink transition hover:border-ink/20 hover:bg-[#fbfbf8] disabled:opacity-50"
-          :disabled="loading"
-          @click="refreshAll(true)"
-        >
-          <AppIcon name="refresh" class="h-4 w-4 text-ink-soft" />
-          刷新数据
-        </button>
-        <RouterLink
-          :to="{ name: 'upload' }"
-          class="inline-flex items-center gap-2 rounded-xl bg-ink px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-jade-dark"
-        >
-          <AppIcon name="upload" class="h-4 w-4" />
-          上传模型
-        </RouterLink>
-      </div>
-    </section>
-
-    <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="数据概览">
+  <div
+    class="dashboard-surface flex min-h-0 flex-1 flex-col overflow-hidden p-3 text-ink sm:p-4 lg:p-5"
+  >
+    <section
+      class="dashboard-chart-grid grid min-h-0 flex-1 gap-2.5"
+      aria-label="模型数据图表"
+    >
       <article
-        v-for="stat in stats"
-        :key="stat.id"
-        class="rounded-[20px] border border-ink/10 bg-white p-5 shadow-[0_12px_35px_-30px_rgba(23,35,29,0.35)] transition duration-300 hover:-translate-y-0.5 hover:border-ink/20"
+        v-for="panel in chartPanels"
+        :key="panel.id"
+        class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-ink/10 bg-surface/90 p-2 shadow-[0_12px_28px_-24px_rgba(0,0,0,0.16)]"
+        :class="spanClasses[panel.span] ?? ''"
       >
-        <div class="flex items-start justify-between gap-3">
-          <p class="text-xs font-medium text-ink-soft">{{ stat.label }}</p>
-          <span class="grid h-9 w-9 place-items-center rounded-xl" :class="stat.tone">
-            <AppIcon :name="stat.icon" class="h-[18px] w-[18px]" />
+        <div class="flex shrink-0 items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h2
+              class="truncate font-display text-[14px] font-bold tracking-[-0.01em] text-ink"
+            >
+              {{ panel.title }}
+            </h2>
+            <p class="hidden truncate text-[10px] text-ink-soft/65 2xl:block">
+              {{ panel.subtitle }}
+            </p>
+          </div>
+          <span class="shrink-0 text-[10px] font-semibold text-ink-soft/60">
+            {{ panel.badge }}
           </span>
         </div>
-        <div class="mt-4 flex items-baseline gap-2">
-          <p class="font-display text-[30px] font-bold leading-none tracking-[-0.035em] text-ink">
-            {{ stat.value }}
-          </p>
-          <span v-if="stat.unit" class="text-[11px] font-medium text-ink-soft">{{ stat.unit }}</span>
+        <div class="relative min-h-0 flex-1">
+          <EChart :option="panel.option" class="absolute inset-0" />
         </div>
-        <p class="mt-4 border-t border-ink/8 pt-3 text-[11px] text-ink-soft">
-          {{ stat.detail }}
-        </p>
       </article>
     </section>
-
-    <div class="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(330px,0.78fr)]">
-      <section
-        class="overflow-hidden rounded-[22px] border border-ink/10 bg-white shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)]"
-      >
-        <div class="flex items-start justify-between gap-4 border-b border-ink/10 p-5 sm:p-6">
-          <div>
-            <h2 class="font-display text-xl font-bold tracking-[-0.02em] text-ink">最近上传</h2>
-            <p class="mt-1 text-xs text-ink-soft">最新写入私有仓的本地模型</p>
-          </div>
-          <RouterLink
-            :to="{ name: 'models' }"
-            class="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-jade transition hover:text-jade-dark"
-          >
-            查看全部
-            <AppIcon name="arrowRight" class="h-3.5 w-3.5" />
-          </RouterLink>
-        </div>
-
-        <ModelTable :items="recentModels" :loading="loading">
-          <template #empty>
-            <div class="flex flex-col items-center px-6 py-14 text-center">
-              <span class="grid h-12 w-12 place-items-center rounded-2xl bg-paper text-ink-soft">
-                <AppIcon name="upload" class="h-5 w-5" />
-              </span>
-              <h3 class="mt-4 font-display text-lg font-bold">还没有上传模型</h3>
-              <p class="mt-1.5 text-xs text-ink-soft">请在终端运行 yunzhai upload 命令上传模型。</p>
-              <RouterLink
-                :to="{ name: 'models' }"
-                class="mt-4 inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-2 text-[11px] font-semibold text-white"
-              >
-                <AppIcon name="cube" class="h-3.5 w-3.5" />
-                查看模型列表
-              </RouterLink>
-            </div>
-          </template>
-        </ModelTable>
-      </section>
-
-      <aside class="flex flex-col gap-5">
-        <section
-          class="rounded-[22px] border border-ink/10 bg-white p-5 shadow-[0_16px_45px_-34px_rgba(23,35,29,0.35)] sm:p-6"
-        >
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <h2 class="font-display text-xl font-bold tracking-[-0.02em]">存储仓</h2>
-              <p class="mt-1 text-xs text-ink-soft">RustFS · S3 兼容对象存储</p>
-            </div>
-            <span
-              class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10px] font-bold"
-              :class="s3Connected ? 'bg-jade-light text-jade' : 'bg-[#f5e3df] text-[#a84e3a]'"
-            >
-              <span
-                class="h-1.5 w-1.5 rounded-full"
-                :class="s3Connected ? 'bg-jade' : 'bg-seal'"
-              />
-              {{ s3Connected ? '已连接' : '未连接' }}
-            </span>
-          </div>
-
-          <div class="mt-6 flex items-center gap-5">
-            <div
-              class="grid h-[112px] w-[112px] shrink-0 place-items-center rounded-full border-[10px] border-jade-light bg-white text-center"
-            >
-              <div>
-                <p class="font-display text-2xl font-bold leading-none text-ink">S3</p>
-                <p class="mt-1 text-[9px] font-medium text-ink-soft">私有模型仓</p>
-              </div>
-            </div>
-
-            <div class="min-w-0 flex-1 space-y-3">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] text-ink-soft">模型数量</span>
-                <span class="text-[11px] font-semibold text-ink">{{ readyCount }} 个</span>
-              </div>
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] text-ink-soft">文件数量</span>
-                <span class="text-[11px] font-semibold text-ink">{{ totalFiles }} 个</span>
-              </div>
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] text-ink-soft">占用空间</span>
-                <span class="text-[11px] font-semibold text-ink">{{ formatBytes(totalBytes) }}</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="mt-6 rounded-xl border border-ink/10 bg-[#fbfbf8] p-3.5">
-            <div class="flex items-center justify-between gap-3">
-              <div class="min-w-0">
-                <p class="text-[9px] font-bold uppercase tracking-[0.14em] text-ink-soft/65">
-                  S3 Bucket
-                </p>
-                <p class="mt-1 truncate font-mono text-[11px] text-ink">s3://{{ bucketName }}</p>
-              </div>
-              <button
-                type="button"
-                class="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-ink/10 bg-white text-ink-soft transition hover:text-ink"
-                aria-label="复制 S3 桶地址"
-                @click="copyBucketEndpoint"
-              >
-                <AppIcon
-                  :name="copiedTarget === 'endpoint' ? 'check' : 'copy'"
-                  class="h-3.5 w-3.5"
-                />
-              </button>
-            </div>
-          </div>
-
-          <RouterLink
-            :to="{ name: 'storage' }"
-            class="mt-4 flex items-center justify-between border-t border-ink/8 pt-4 text-[10px] text-ink-soft transition hover:text-jade"
-          >
-            <span>查看存储详情</span>
-            <AppIcon name="chevronRight" class="h-3.5 w-3.5" />
-          </RouterLink>
-        </section>
-
-        <section class="overflow-hidden rounded-[22px] bg-[#15251f] p-5 text-white shadow-card sm:p-6">
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <div
-                class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#90c7b3]"
-              >
-                <AppIcon name="terminal" class="h-3.5 w-3.5" />
-                CLI Upload
-              </div>
-              <h2 class="mt-2 font-display text-lg font-bold">从终端上传模型</h2>
-            </div>
-            <button
-              type="button"
-              class="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
-              @click="copyUploadCommand"
-            >
-              {{ copiedTarget === 'upload-command' ? '已复制' : '复制命令' }}
-            </button>
-          </div>
-
-          <div
-            class="mt-4 overflow-x-auto rounded-xl border border-white/10 bg-[#0c1813] p-3.5 font-mono text-[11px] leading-6 text-white/85"
-          >
-            {{ uploadCommand }}
-          </div>
-
-          <p class="mt-4 text-[10px] leading-5 text-white/45">
-            浏览器只读模型信息与命令。将命令复制到局域网电脑的终端执行即可上传或下载。
-          </p>
-          <RouterLink
-            :to="{ name: 'upload' }"
-            class="mt-4 flex items-center justify-between border-t border-white/10 pt-4 text-[10px] font-semibold text-[#90c7b3] transition hover:text-white"
-          >
-            <span>打开上传模型页面</span>
-            <AppIcon name="chevronRight" class="h-3.5 w-3.5" />
-          </RouterLink>
-        </section>
-      </aside>
-    </div>
   </div>
 </template>
 
+<style scoped>
+.dashboard-surface {
+  background-color: #ffffff;
+}
+
+.dashboard-chart-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+}
+
+@media (min-width: 640px) {
+  .dashboard-chart-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .dashboard-chart-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: 1.35fr 1.1fr 0.95fr 0.85fr;
+  }
+}
+</style>

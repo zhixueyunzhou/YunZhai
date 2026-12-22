@@ -66,7 +66,7 @@ async function refreshRuntime() {
 async function refreshAll(showToast = false) {
   await Promise.all([refreshModels(true), refreshHealth(), refreshRuntime()])
   if (showToast) {
-    notify(loadError.value ? '刷新失败，请检查后端服务' : '工作台数据已刷新')
+    notify(loadError.value ? '刷新失败，请检查后端服务' : '模型情况已刷新')
   }
 }
 

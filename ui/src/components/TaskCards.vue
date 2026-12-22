@@ -22,7 +22,7 @@ function taskDetail(model: ModelRecord): string {
     <article
       v-for="model in items"
       :key="`task-${model.id}`"
-      class="rounded-2xl border border-ink/10 bg-[#fbfbf8] p-4"
+      class="rounded-2xl border border-ink/10 bg-black/[0.03] p-4"
     >
       <div class="flex items-start justify-between gap-3">
         <div class="flex min-w-0 items-center gap-3">
@@ -51,7 +51,7 @@ function taskDetail(model: ModelRecord): string {
         <span class="truncate">{{ taskDetail(model) }}</span>
         <span
           v-if="model.status === 'uploading'"
-          class="h-1.5 w-1.5 shrink-0 animate-pulse-soft rounded-full bg-[#b89a3d]"
+          class="h-1.5 w-1.5 shrink-0 animate-pulse-soft rounded-full bg-gold"
         />
       </div>
     </article>

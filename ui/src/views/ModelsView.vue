@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import AppIcon from '@/components/AppIcon.vue'
@@ -23,6 +23,10 @@ interface FacetOption {
 interface FacetGroup extends FacetDefinition {
   options: FacetOption[]
 }
+
+type PaginationItem = number | 'start-ellipsis' | 'end-ellipsis'
+
+const PAGE_SIZE = 10
 
 const facetDefinitions: FacetDefinition[] = [
   { key: 'tasks', label: '任务分类' },
@@ -126,6 +130,8 @@ const { models, loading } = useYunzhai()
 
 const selectedFacets = ref<Record<FacetKey, string[]>>(emptySelection())
 const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const currentPage = ref(1)
+const listSection = ref<HTMLElement | null>(null)
 
 const facetGroups = computed<FacetGroup[]>(() =>
   facetDefinitions
@@ -187,12 +193,81 @@ const filteredModels = computed(() => {
   })
 })
 
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(filteredModels.value.length / PAGE_SIZE)),
+)
+
+const paginatedModels = computed(() => {
+  const start = (currentPage.value - 1) * PAGE_SIZE
+  return filteredModels.value.slice(start, start + PAGE_SIZE)
+})
+
+const pageStart = computed(() =>
+  filteredModels.value.length ? (currentPage.value - 1) * PAGE_SIZE + 1 : 0,
+)
+
+const pageEnd = computed(() =>
+  Math.min(currentPage.value * PAGE_SIZE, filteredModels.value.length),
+)
+
+const paginationItems = computed<PaginationItem[]>(() => {
+  const total = totalPages.value
+  const current = currentPage.value
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, index) => index + 1)
+  }
+
+  const pages = new Set<number>([1, total, current - 1, current, current + 1])
+  if (current <= 3) {
+    for (const page of [2, 3, 4]) pages.add(page)
+  }
+  if (current >= total - 2) {
+    for (const page of [total - 3, total - 2, total - 1]) pages.add(page)
+  }
+
+  const sortedPages = [...pages]
+    .filter((page) => page >= 1 && page <= total)
+    .sort((left, right) => left - right)
+  const items: PaginationItem[] = []
+
+  sortedPages.forEach((page, index) => {
+    const previous = sortedPages[index - 1]
+    if (previous !== undefined && page - previous > 1) {
+      items.push(index === 1 ? 'start-ellipsis' : 'end-ellipsis')
+    }
+    items.push(page)
+  })
+
+  return items
+})
+
 watch(
   () => route.query.q,
   (value) => {
     searchQuery.value = typeof value === 'string' ? value : ''
   },
 )
+
+watch(
+  [searchQuery, selectedFacets],
+  () => {
+    currentPage.value = 1
+  },
+  { deep: true },
+)
+
+watch(totalPages, (pages) => {
+  if (currentPage.value > pages) currentPage.value = pages
+})
+
+function goToPage(page: number) {
+  const nextPage = Math.min(Math.max(1, page), totalPages.value)
+  if (nextPage === currentPage.value) return
+  currentPage.value = nextPage
+  void nextTick(() => {
+    listSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
+}
 
 function clearFilters() {
   selectedFacets.value = emptySelection()
@@ -216,7 +291,7 @@ function toggleFacet(key: FacetKey, value: string) {
 <template>
   <div class="grid items-start gap-5 xl:grid-cols-[360px_minmax(0,1fr)] 2xl:grid-cols-[480px_minmax(0,1fr)]">
     <aside
-      class="overflow-hidden rounded-2xl border border-ink/10 bg-white xl:sticky xl:top-[92px] xl:max-h-[calc(100vh-116px)] xl:overflow-y-auto"
+      class="overflow-hidden rounded-2xl border border-ink/10 bg-surface xl:sticky xl:top-[92px] xl:max-h-[calc(100vh-116px)] xl:overflow-y-auto"
       aria-label="模型筛选"
     >
       <div class="flex items-center justify-between border-b border-ink/8 px-4 py-3.5">
@@ -263,7 +338,7 @@ function toggleFacet(key: FacetKey, value: string) {
                 class="rounded-full px-1.5 py-0.5 text-[9px] font-bold"
                 :class="
                   selectedFacets[group.key].includes(option.value)
-                    ? 'bg-white/75 text-jade'
+                    ? 'bg-white/80 text-jade'
                     : 'bg-ink/5'
                 "
               >
@@ -278,7 +353,7 @@ function toggleFacet(key: FacetKey, value: string) {
       </p>
     </aside>
 
-    <section class="min-w-0" aria-label="模型列表">
+    <section ref="listSection" class="min-w-0 scroll-mt-24" aria-label="模型列表">
       <div class="mb-3 flex items-center gap-3">
         <label class="relative block min-w-0 flex-1 sm:max-w-[340px]">
           <span class="sr-only">搜索模型</span>
@@ -290,7 +365,7 @@ function toggleFacet(key: FacetKey, value: string) {
             v-model="searchQuery"
             type="search"
             placeholder="搜索模型、分类或参数规模..."
-            class="h-10 w-full rounded-xl border border-ink/10 bg-white pl-9 pr-3 text-xs outline-none transition placeholder:text-ink-soft/60 focus:border-jade/40 focus:ring-4 focus:ring-jade/10"
+            class="h-10 w-full rounded-xl border border-ink/10 bg-surface pl-9 pr-3 text-xs outline-none transition placeholder:text-ink-soft/60 focus:border-jade/40 focus:ring-4 focus:ring-jade/10"
           />
         </label>
         <span class="ml-auto shrink-0 text-[11px] text-ink-soft">
@@ -298,10 +373,10 @@ function toggleFacet(key: FacetKey, value: string) {
         </span>
       </div>
 
-      <ModelList :items="filteredModels" :loading="loading">
+      <ModelList :items="paginatedModels" :loading="loading">
         <template #empty>
           <div
-            class="flex flex-col items-center rounded-2xl border border-dashed border-ink/15 bg-white px-6 py-16 text-center"
+            class="flex flex-col items-center rounded-2xl border border-dashed border-ink/15 bg-surface px-6 py-16 text-center"
           >
             <span class="grid h-12 w-12 place-items-center rounded-2xl bg-paper text-ink-soft">
               <AppIcon :name="models.length ? 'search' : 'cube'" class="h-5 w-5" />
@@ -311,7 +386,7 @@ function toggleFacet(key: FacetKey, value: string) {
               <p class="mt-1.5 text-xs text-ink-soft">调整左侧分类或搜索关键词后再试。</p>
               <button
                 type="button"
-                class="mt-4 rounded-lg bg-ink px-4 py-2 text-[11px] font-semibold text-white transition hover:bg-jade-dark"
+                class="mt-4 rounded-lg bg-elevated px-4 py-2 text-[11px] font-semibold text-white transition hover:bg-jade-dark"
                 @click="clearFilters"
               >
                 清除筛选
@@ -324,6 +399,58 @@ function toggleFacet(key: FacetKey, value: string) {
           </div>
         </template>
       </ModelList>
+
+      <nav
+        v-if="!loading && filteredModels.length"
+        class="mt-4 flex flex-col gap-3 border-t border-ink/10 pt-4 sm:flex-row sm:items-center sm:justify-between"
+        aria-label="模型分页"
+      >
+        <p class="text-[11px] text-ink-soft">
+          第 {{ pageStart }}–{{ pageEnd }} 个，共 {{ filteredModels.length }} 个模型
+        </p>
+
+        <div v-if="totalPages > 1" class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            class="inline-flex h-8 items-center gap-1 rounded-lg border border-ink/10 bg-white px-2.5 text-[11px] font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
+            :disabled="currentPage === 1"
+            @click="goToPage(currentPage - 1)"
+          >
+            <AppIcon name="chevronRight" class="h-3.5 w-3.5 rotate-180" />
+            上一页
+          </button>
+
+          <template v-for="(item, index) in paginationItems" :key="`${item}-${index}`">
+            <span v-if="typeof item === 'string'" class="px-1 text-[11px] text-ink-soft">
+              ...
+            </span>
+            <button
+              v-else
+              type="button"
+              class="grid h-8 min-w-8 place-items-center rounded-lg px-2 text-[11px] font-semibold transition"
+              :class="
+                currentPage === item
+                  ? 'bg-jade text-white'
+                  : 'border border-ink/10 bg-white text-ink-soft hover:border-ink/20 hover:text-ink'
+              "
+              :aria-current="currentPage === item ? 'page' : undefined"
+              @click="goToPage(item)"
+            >
+              {{ item }}
+            </button>
+          </template>
+
+          <button
+            type="button"
+            class="inline-flex h-8 items-center gap-1 rounded-lg border border-ink/10 bg-white px-2.5 text-[11px] font-semibold text-ink-soft transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
+            :disabled="currentPage === totalPages"
+            @click="goToPage(currentPage + 1)"
+          >
+            下一页
+            <AppIcon name="chevronRight" class="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </nav>
     </section>
   </div>
 </template>
