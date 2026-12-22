@@ -35,6 +35,7 @@ const workspaceNav = computed<NavItem[]>(() => [
 
 const systemNav: NavItem[] = [
   { label: '系统设置', icon: 'settings', routeName: 'settings' },
+  { label: '关于云斋', icon: 'info', routeName: 'about' },
 ]
 
 const pageTitle = computed(() => String(route.meta.title ?? '首页'))

@@ -71,7 +71,9 @@ const router = createRouter({
         },
         {
           path: 'about',
-          redirect: { name: 'home' },
+          name: 'about',
+          component: () => import('@/views/AboutView.vue'),
+          meta: { title: '关于云斋', section: '系统' },
         },
       ],
     },
