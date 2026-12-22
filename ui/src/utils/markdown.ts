@@ -1,3 +1,6 @@
+import hljs from 'highlight.js/lib/common'
+import katex from 'katex'
+
 export type FrontmatterValue = string | string[]
 
 export interface ReadmeDocument {
@@ -206,6 +209,210 @@ function escapeAttribute(value: string): string {
   return escapeHtml(value)
 }
 
+interface MathFormula {
+  expression: string
+  displayMode: boolean
+}
+
+interface MarkdownRenderContext {
+  mathTokenPrefix: string
+  formulas: Map<string, MathFormula>
+}
+
+interface DelimitedMath {
+  expression: string
+  end: number
+  displayMode: boolean
+}
+
+interface DisplayMathBlock {
+  expression: string
+  next: number
+}
+
+let markdownRenderSequence = 0
+
+function createMarkdownRenderContext(source: string): MarkdownRenderContext {
+  let prefix = ''
+  do {
+    markdownRenderSequence += 1
+    prefix = `YUNZHAI_KATEX_${markdownRenderSequence}_`
+  } while (source.includes(prefix))
+
+  return {
+    mathTokenPrefix: prefix,
+    formulas: new Map(),
+  }
+}
+
+function registerMathFormula(
+  context: MarkdownRenderContext,
+  expression: string,
+  displayMode: boolean,
+): string {
+  const token = `${context.mathTokenPrefix}${context.formulas.size}_`
+  context.formulas.set(token, {
+    expression: expression.trim(),
+    displayMode,
+  })
+  return token
+}
+
+function renderMathPlaceholder(
+  context: MarkdownRenderContext,
+  expression: string,
+  displayMode: boolean,
+  block = false,
+): string {
+  const token = registerMathFormula(context, expression, displayMode)
+  return block ? `<div>${token}</div>` : `<span>${token}</span>`
+}
+
+function precedingBackslashCount(source: string, index: number): number {
+  let count = 0
+  for (let cursor = index - 1; cursor >= 0 && source[cursor] === '\\'; cursor -= 1) {
+    count += 1
+  }
+  return count
+}
+
+function findUnescapedDelimiter(
+  source: string,
+  delimiter: string,
+  from: number,
+): number {
+  let index = from
+  while (index < source.length) {
+    const found = source.indexOf(delimiter, index)
+    if (found < 0) return -1
+
+    // A delimiter is escaped when preceded by an odd number of backslashes.
+    if (precedingBackslashCount(source, found) % 2 === 0) return found
+    index = found + delimiter.length
+  }
+  return -1
+}
+
+function matchDollarMath(source: string, start: number): DelimitedMath | null {
+  if (source[start] !== '$') return null
+
+  if (source[start + 1] === '$') {
+    const closing = findUnescapedDelimiter(source, '$$', start + 2)
+    if (closing < 0) return null
+    const expression = source.slice(start + 2, closing).trim()
+    if (!expression) return null
+    return {
+      expression,
+      end: closing + 2,
+      displayMode: true,
+    }
+  }
+
+  const firstCharacter = source[start + 1] ?? ''
+  if (!firstCharacter || /\s/.test(firstCharacter)) return null
+
+  let index = start + 1
+  while (index < source.length) {
+    const character = source[index] ?? ''
+    if (character === '\n') return null
+    if (character === '`') return null
+    if (character === '\\') {
+      index += 2
+      continue
+    }
+    if (character === '$') {
+      const previous = source[index - 1] ?? ''
+      const next = source[index + 1] ?? ''
+      if (/\s/.test(previous) || /\d/.test(next)) return null
+
+      const expression = source.slice(start + 1, index).trim()
+      if (expression) {
+        return {
+          expression,
+          end: index + 1,
+          displayMode: false,
+        }
+      }
+      return null
+    }
+    index += 1
+  }
+
+  return null
+}
+
+function matchLatexDelimitedMath(source: string, start: number): DelimitedMath | null {
+  if (source[start] !== '\\') return null
+
+  const opening = source.slice(start, start + 2)
+  if (opening !== '\\(' && opening !== '\\[') return null
+
+  const closingDelimiter = opening === '\\(' ? '\\)' : '\\]'
+  const closing = findUnescapedDelimiter(source, closingDelimiter, start + 2)
+  if (closing < 0) return null
+
+  const expression = source.slice(start + 2, closing).trim()
+  if (!expression) return null
+
+  return {
+    expression,
+    end: closing + 2,
+    displayMode: opening === '\\[',
+  }
+}
+
+function isDisplayMathStart(line: string): boolean {
+  const trimmed = line.trimStart()
+  return trimmed.startsWith('$$') || trimmed.startsWith('\\[')
+}
+
+function matchDisplayMathBlock(
+  lines: string[],
+  start: number,
+): DisplayMathBlock | null {
+  const firstLine = lines[start] ?? ''
+  const trimmed = firstLine.trimStart()
+  const opening = trimmed.startsWith('$$')
+    ? '$$'
+    : trimmed.startsWith('\\[')
+      ? '\\['
+      : null
+  if (!opening) return null
+
+  const closingDelimiter = opening === '$$' ? '$$' : '\\]'
+  const firstRemainder = trimmed.slice(opening.length)
+  const sameLineClosing = findUnescapedDelimiter(firstRemainder, closingDelimiter, 0)
+
+  if (sameLineClosing >= 0) {
+    const trailing = firstRemainder.slice(sameLineClosing + closingDelimiter.length)
+    if (trailing.trim()) return null
+
+    const expression = firstRemainder.slice(0, sameLineClosing).trim()
+    if (!expression) return null
+    return { expression, next: start + 1 }
+  }
+
+  const contentLines = [firstRemainder]
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index] ?? ''
+    const closing = findUnescapedDelimiter(line, closingDelimiter, 0)
+    if (closing < 0) {
+      contentLines.push(line)
+      continue
+    }
+
+    const trailing = line.slice(closing + closingDelimiter.length)
+    if (trailing.trim()) return null
+
+    contentLines.push(line.slice(0, closing))
+    const expression = contentLines.join('\n').trim()
+    if (!expression) return null
+    return { expression, next: index + 1 }
+  }
+
+  return null
+}
+
 interface BracketTarget {
   label: string
   destination: string
@@ -283,7 +490,11 @@ function findClosingDelimiter(source: string, delimiter: string, from: number): 
   return -1
 }
 
-function renderInline(source: string, allowLinks = true): string {
+function renderInline(
+  source: string,
+  context: MarkdownRenderContext,
+  allowLinks = true,
+): string {
   let output = ''
   let index = 0
 
@@ -301,6 +512,12 @@ function renderInline(source: string, allowLinks = true): string {
       continue
     }
     if (character === '\\' && index + 1 < source.length) {
+      const math = matchLatexDelimitedMath(source, index)
+      if (math) {
+        output += renderMathPlaceholder(context, math.expression, math.displayMode)
+        index = math.end
+        continue
+      }
       output += escapeHtml(source[index + 1] ?? '')
       index += 2
       continue
@@ -310,6 +527,14 @@ function renderInline(source: string, allowLinks = true): string {
       if (end > index + 1) {
         output += `<code>${escapeHtml(source.slice(index + 1, end))}</code>`
         index = end + 1
+        continue
+      }
+    }
+    if (character === '$') {
+      const math = matchDollarMath(source, index)
+      if (math) {
+        output += renderMathPlaceholder(context, math.expression, math.displayMode)
+        index = math.end
         continue
       }
     }
@@ -330,7 +555,7 @@ function renderInline(source: string, allowLinks = true): string {
         const title = target.title
           ? ` title="${escapeAttribute(target.title)}"`
           : ''
-        output += `<a href="${escapeAttribute(target.destination)}"${title}>${renderInline(target.label, false)}</a>`
+        output += `<a href="${escapeAttribute(target.destination)}"${title}>${renderInline(target.label, context, false)}</a>`
         index = target.end
         continue
       }
@@ -339,7 +564,7 @@ function renderInline(source: string, allowLinks = true): string {
       const delimiter = source.slice(index, index + 2)
       const end = findClosingDelimiter(source, delimiter, index + 2)
       if (end > index + 2) {
-        output += `<strong>${renderInline(source.slice(index + 2, end), allowLinks)}</strong>`
+        output += `<strong>${renderInline(source.slice(index + 2, end), context, allowLinks)}</strong>`
         index = end + 2
         continue
       }
@@ -347,7 +572,7 @@ function renderInline(source: string, allowLinks = true): string {
     if (source.startsWith('~~', index)) {
       const end = findClosingDelimiter(source, '~~', index + 2)
       if (end > index + 2) {
-        output += `<del>${renderInline(source.slice(index + 2, end), allowLinks)}</del>`
+        output += `<del>${renderInline(source.slice(index + 2, end), context, allowLinks)}</del>`
         index = end + 2
         continue
       }
@@ -360,7 +585,7 @@ function renderInline(source: string, allowLinks = true): string {
       if (canOpen) {
         const end = findClosingDelimiter(source, character, index + 1)
         if (end > index + 1) {
-          output += `<em>${renderInline(source.slice(index + 1, end), allowLinks)}</em>`
+          output += `<em>${renderInline(source.slice(index + 1, end), context, allowLinks)}</em>`
           index = end + 1
           continue
         }
@@ -434,6 +659,7 @@ function dedentLines(lines: string[], baseIndent: number): string[] {
 function parseList(
   lines: string[],
   start: number,
+  context: MarkdownRenderContext,
 ): { html: string; next: number } {
   const first = matchListMarker(lines[start] ?? '')
   if (!first) return { html: '', next: start }
@@ -492,9 +718,9 @@ function parseList(
     .map((item) => {
       const extra = item.extra.join('\n').trim()
       const nested = extra
-        ? parseBlocks(dedentLines(item.extra, baseIndent))
+        ? parseBlocks(dedentLines(item.extra, baseIndent), context)
         : ''
-      return `<li>${renderInline(item.text)}${nested}</li>`
+      return `<li>${renderInline(item.text, context)}${nested}</li>`
     })
     .join('')
 
@@ -528,6 +754,7 @@ function isBlockStarter(lines: string[], index: number): boolean {
   const trimmed = line.trim()
   if (!trimmed) return true
   if (/^(```+|~~~+)/.test(trimmed)) return true
+  if (isDisplayMathStart(line)) return true
   if (/^#{1,6}\s+/.test(trimmed)) return true
   if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) return true
   if (/^>\s?/.test(line)) return true
@@ -542,7 +769,7 @@ function isBlockStarter(lines: string[], index: number): boolean {
   return false
 }
 
-function parseBlocks(lines: string[]): string {
+function parseBlocks(lines: string[], context: MarkdownRenderContext): string {
   let html = ''
   let index = 0
 
@@ -560,6 +787,13 @@ function parseBlocks(lines: string[]): string {
         index += 1
         if (candidate.includes('-->')) break
       }
+      continue
+    }
+
+    const mathBlock = matchDisplayMathBlock(lines, index)
+    if (mathBlock) {
+      html += renderMathPlaceholder(context, mathBlock.expression, true, true)
+      index = mathBlock.next
       continue
     }
 
@@ -586,7 +820,7 @@ function parseBlocks(lines: string[]): string {
     const headingMatch = trimmed.match(/^(#{1,6})\s+(.+?)\s*#*$/)
     if (headingMatch) {
       const level = headingMatch[1]?.length ?? 1
-      html += `<h${level}>${renderInline(headingMatch[2] ?? '')}</h${level}>`
+      html += `<h${level}>${renderInline(headingMatch[2] ?? '', context)}</h${level}>`
       index += 1
       continue
     }
@@ -605,7 +839,7 @@ function parseBlocks(lines: string[]): string {
         quoteLines.push(candidate.replace(/^>\s?/, ''))
         index += 1
       }
-      html += `<blockquote>${parseBlocks(quoteLines)}</blockquote>`
+      html += `<blockquote>${parseBlocks(quoteLines, context)}</blockquote>`
       continue
     }
 
@@ -624,7 +858,7 @@ function parseBlocks(lines: string[]): string {
       const headerHtml = headers
         .map((header, cellIndex) => {
           const align = tableAlignment(separators[cellIndex] ?? '')
-          return `<th${align ? ` align="${align}"` : ''}>${renderInline(header)}</th>`
+          return `<th${align ? ` align="${align}"` : ''}>${renderInline(header, context)}</th>`
         })
         .join('')
       const bodyHtml = rows
@@ -632,7 +866,7 @@ function parseBlocks(lines: string[]): string {
           const cells = headers
             .map((_, cellIndex) => {
               const align = tableAlignment(separators[cellIndex] ?? '')
-              return `<td${align ? ` align="${align}"` : ''}>${renderInline(row[cellIndex] ?? '')}</td>`
+              return `<td${align ? ` align="${align}"` : ''}>${renderInline(row[cellIndex] ?? '', context)}</td>`
             })
             .join('')
           return `<tr>${cells}</tr>`
@@ -643,7 +877,7 @@ function parseBlocks(lines: string[]): string {
     }
 
     if (matchListMarker(line)) {
-      const parsed = parseList(lines, index)
+      const parsed = parseList(lines, index, context)
       html += parsed.html
       index = parsed.next
       continue
@@ -672,7 +906,7 @@ function parseBlocks(lines: string[]): string {
         lineIndex === paragraphLines.length - 1 ? '' : hardBreak ? '\u0000\n' : '\n'
       return `${result}${cleaned}${separator}`
     }, '')
-    html += `<p>${renderInline(paragraph)}</p>`
+    html += `<p>${renderInline(paragraph, context)}</p>`
   }
 
   return html
@@ -842,12 +1076,88 @@ function sanitizeNode(node: Node, modelId: string, documentRef: Document): Node 
   return clean
 }
 
+function hydrateMathFormulas(
+  fragment: DocumentFragment,
+  context: MarkdownRenderContext,
+  documentRef: Document,
+): void {
+  const wrappers = Array.from(fragment.querySelectorAll<HTMLElement>('span, div'))
+
+  for (const wrapper of wrappers) {
+    if (wrapper.childElementCount > 0) continue
+
+    const formula = context.formulas.get(wrapper.textContent ?? '')
+    if (!formula) continue
+
+    const target = documentRef.createElement(
+      formula.displayMode && wrapper.localName === 'div' ? 'div' : 'span',
+    )
+    target.className = formula.displayMode ? 'math-block' : 'math-inline'
+
+    try {
+      katex.render(formula.expression, target, {
+        displayMode: formula.displayMode,
+        throwOnError: false,
+        strict: 'ignore',
+        trust: false,
+        output: 'htmlAndMathml',
+      })
+    } catch {
+      target.textContent = formula.displayMode
+        ? `$$${formula.expression}$$`
+        : `$${formula.expression}$`
+    }
+
+    wrapper.replaceWith(target)
+  }
+}
+
+function highlightCodeBlocks(fragment: DocumentFragment): void {
+  const codeBlocks = Array.from(
+    fragment.querySelectorAll<HTMLElement>('pre > code'),
+  )
+
+  for (const code of codeBlocks) {
+    const source = code.textContent ?? ''
+    const language = (
+      code.parentElement?.getAttribute('data-lang') ??
+      code.getAttribute('data-lang') ??
+      ''
+    )
+      .trim()
+      .toLowerCase()
+
+    code.classList.add('hljs')
+
+    try {
+      const result =
+        language && hljs.getLanguage(language)
+          ? hljs.highlight(source, {
+              language,
+              ignoreIllegals: true,
+            })
+          : hljs.highlightAuto(source)
+
+      if (language) {
+        code.classList.add(`language-${language}`)
+      } else if (result.language) {
+        code.classList.add(`language-${result.language}`)
+      }
+      code.innerHTML = result.value
+    } catch {
+      code.textContent = source
+    }
+  }
+}
+
 export function createMarkdownFragment(
   source: string,
   modelId: string,
 ): DocumentFragment {
   const { body } = extractReadmeDocument(source)
-  const html = parseBlocks(normalizeLineEndings(body).split('\n'))
+  const normalizedBody = normalizeLineEndings(body)
+  const context = createMarkdownRenderContext(normalizedBody)
+  const html = parseBlocks(normalizedBody.split('\n'), context)
   const parsed = new DOMParser().parseFromString(html, 'text/html')
   const fragment = document.createDocumentFragment()
 
@@ -855,6 +1165,9 @@ export function createMarkdownFragment(
     const sanitized = sanitizeNode(child, modelId, document)
     if (sanitized) fragment.append(sanitized)
   }
+
+  hydrateMathFormulas(fragment, context, document)
+  highlightCodeBlocks(fragment)
 
   return fragment
 }

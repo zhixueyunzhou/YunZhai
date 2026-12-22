@@ -201,10 +201,10 @@
     position: relative;
     margin: 1em 0;
     overflow-x: auto;
-    border: 1px solid rgb(255 255 255 / 0.08);
+    border: 1px solid #30363d;
     border-radius: 0.9rem;
-    background: #15251f;
-    color: #e7efe9;
+    background: #0d1117;
+    color: #c9d1d9;
     padding: 1rem 1.1rem;
     line-height: 1.65;
   }
@@ -218,7 +218,7 @@
     position: absolute;
     left: 1.1rem;
     top: 0.55rem;
-    color: #90c7b3;
+    color: #8b949e;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.68rem;
     font-weight: 700;
@@ -234,6 +234,40 @@
     font-size: 0.86rem;
     padding: 0;
     white-space: pre;
+  }
+
+  .markdown-body pre code.hljs {
+    display: block;
+    overflow: visible;
+    background: transparent;
+    padding: 0;
+  }
+
+  .markdown-body pre::selection,
+  .markdown-body pre *::selection {
+    background: rgb(56 139 253 / 0.4);
+    color: #f0f6fc;
+  }
+
+  .markdown-body .math-inline {
+    display: inline;
+    padding-inline: 0.04em;
+  }
+
+  .markdown-body .math-block {
+    display: block;
+    margin: 1.1em 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .markdown-body .math-block .katex-display {
+    margin: 0;
+    padding: 0.15em 0;
+  }
+
+  .markdown-body .katex {
+    font-size: 1.06em;
   }
 
   .markdown-body blockquote {

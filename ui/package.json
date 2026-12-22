@@ -11,6 +11,8 @@
     "type-check": "vue-tsc --build"
   },
   "dependencies": {
+    "highlight.js": "^11.13.0",
+    "katex": "^0.19.1",
     "vue": "^3.5.47",
     "vue-router": "^5.6.1"
   },
